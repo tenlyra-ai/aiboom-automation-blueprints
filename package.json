@@ -1,0 +1,40 @@
+{
+  "name": "aiboom-automation-blueprints",
+  "version": "1.0.0",
+  "private": true,
+  "description": "10 ready-to-import n8n and Make.com AI video, 2K image, and Suno V6 music workflow blueprints powered by the live aiboom.ai REST API v1.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://aiboom.ai",
+  "author": {
+    "name": "aiboom AI Studio",
+    "email": "support@aiboom.ai",
+    "url": "https://aiboom.ai"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tenlyra-ai/aiboom-automation-blueprints.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tenlyra-ai/aiboom-automation-blueprints/issues"
+  },
+  "keywords": [
+    "n8n",
+    "n8n-workflows",
+    "make",
+    "integromat",
+    "automation",
+    "blueprints",
+    "ai-video",
+    "ai-image",
+    "suno",
+    "aiboom"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "bundle": "node scripts/build-bundle.mjs"
+  }
+}

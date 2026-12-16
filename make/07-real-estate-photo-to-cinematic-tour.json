@@ -1,0 +1,548 @@
+{
+  "name": "07 · Real Estate Photo → 5s Cinematic Tour (Kling 4.5)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {},
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "util:SetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "maxCredits",
+        "scope": "roundtrip",
+        "value": "{{min(max(parseNumber(ifempty(1.maxCredits; if(lower(1.resolution) = \"480p\"; 100; 350))); 1); 500)}}"
+      },
+      "filter": {
+        "name": "Verify Webhook Secret & Public HTTPS Photo URL (Fail-Closed)",
+        "conditions": [
+          [
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "REPLACE_WITH_INBOUND_WEBHOOK_SECRET",
+              "o": "text:equal"
+            },
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "^REPLACE_WITH_",
+              "o": "text:notpattern"
+            },
+            {
+              "a": "{{1.photoUrl}}",
+              "b": "^https://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(/.*)?$",
+              "o": "text:pattern"
+            },
+            {
+              "a": "{{1.photoUrl}}",
+              "b": "^https://([^/]*@|localhost(/|$)|127\\.|10\\.|0\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.|[^/]*\\.(local|internal|localhost)(/|$)|[^/]*:[0-9])",
+              "o": "text:notpattern"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 260,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"modelId\":\"kling45\",\"seconds\":5,\"aspect\":\"16:9\",\"resolution\":\"{{if(lower(1.resolution) = \"480p\"; \"480p\"; \"1080p\")}}\",\"refCount\":1}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 520,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"quoteToken\":\"{{3.data.quoteToken}}\",\"prompt\":\"Smooth 5-second architectural steady-cam push-in tour of {{replace(replace(replace(substring(1.roomType; 0; 100); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}} in {{replace(replace(replace(substring(1.propertyTitle; 0; 200); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}. Natural daylight, preserve interior geometry.\",\"maxCredits\":{{parseNumber(2.maxCredits)}},\"imageUrls\":[\"{{replace(replace(replace(substring(1.photoUrl; 0; 1000); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\"]}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 780,
+          "y": 0
+        }
+      },
+      "filter": {
+        "name": "Enforce maxCredits Budget Cap",
+        "conditions": [
+          [
+            {
+              "a": "{{parseNumber(2.maxCredits)}}",
+              "b": "0",
+              "o": "number:greater"
+            },
+            {
+              "a": "{{3.data.credits}}",
+              "b": "{{parseNumber(2.maxCredits)}}",
+              "o": "number:lessorequal"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "builtin:BasicRepeater",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "start": "1",
+        "repeats": "35",
+        "step": "1"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1040,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 11,
+      "module": "util:GetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "jobTerminal"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1260,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "util:FunctionSleep",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "duration": "15"
+      },
+      "filter": {
+        "name": "Stop Polling Once Terminal",
+        "conditions": [
+          [
+            {
+              "a": "{{11.jobTerminal}}",
+              "b": "true",
+              "o": "text:notequal"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 1480,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations/{{encodeURL(4.data.jobId)}}",
+        "method": "get",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 1700,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "x": 1920,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 12,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Terminal Done",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "done",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "completed",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "succeeded",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": -180
+                }
+              }
+            },
+            {
+              "id": 9,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"07-real-estate-photo-to-cinematic-tour\",\"listingId\":\"{{replace(replace(replace(substring(1.listingId; 0; 64); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"jobId\":\"{{4.data.jobId}}\",\"videoUrl\":\"{{first(7.data.urls)}}\"}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": -180
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 13,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Terminal Failed (Auto-Refund Check)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "failed",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "error",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "canceled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "cancelled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "timeout",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "expired",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "refunded",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": 40
+                }
+              }
+            },
+            {
+              "id": 10,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"07-real-estate-photo-to-cinematic-tour\",\"event\":\"generation_failed\",\"jobId\":\"{{4.data.jobId}}\",\"refunded\":{{ifempty(7.data.refunded; false)}},\"refundPending\":{{ifempty(7.data.refundPending; false)}}}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": 40
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 14,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Poll Window Timeout Alert (Excludes All Terminal States)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{5.i}}",
+                      "b": "35",
+                      "o": "number:equal"
+                    },
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+                      "o": "text:notpattern"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": 240
+                }
+              }
+            },
+            {
+              "id": 15,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"07-real-estate-photo-to-cinematic-tour\",\"event\":\"poll_timeout\",\"jobId\":\"{{4.data.jobId}}\"}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": [
+      {
+        "content": "Webhook (fail-closed shared-secret + Public HTTPS Photo URL guard) → Kling 4.5 5s tour (`1080p` = 315 cr / default cap 350, or pass `resolution: \"480p\"` for 80 cr draft / cap 100) → 525s poll → CRM callback OR failure/timeout alert.\n\nBlueprint ID: 07-real-estate-photo-to-cinematic-tour | API: https://aiboom.ai/api/v1\nStore your personal mcp_ token from https://aiboom.ai in a Make Team Variable or Data Store (never export real keys in JSON) and replace {{REPLACE_WITH_AIBOOM_API_KEY}}.\n\nPowered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures."
+      }
+    ]
+  }
+}

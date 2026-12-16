@@ -1,0 +1,923 @@
+{
+  "name": "01 · YouTube Shorts Auto Factory (Vivix W1.2 + Suno V6)",
+  "nodes": [
+    {
+      "id": "a1b00001-0000-4000-8000-000000000001",
+      "name": "Setup & Safety Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -260
+      ],
+      "parameters": {
+        "content": "## 01 · YouTube Shorts Auto Factory\n\nPrompt → **upfront dual quotes** (`vivix_w12` 10s 720p = 50 cr + `suno-v6` = 20 cr) → BOTH budgets verified BEFORE either generation starts → **both jobs started immediately back-to-back** (so neither 10-min `quoteToken` can expire) → bounded polling → ready MP4 + stereo audio webhook.\n\n**Aiboom Credential Setup (Zero Hardcoded Keys):**\n1. Sign in at https://aiboom.ai (45 starter credits after verified sign-in via Google, Apple ID, Telegram, or phone; raw email OTP grants 0 credits) → Account → MCP / API → create a personal `mcp_` Bearer token (Read + Generate scope).\n2. In n8n create a **Header Auth** credential: Name = `Authorization`, Value = `Bearer <your_mcp_token>`.\n3. Prefer a visual drag-and-drop node? Install our official community node **`n8n-nodes-aiboom@1.0.2`** (`Settings → Community Nodes → n8n-nodes-aiboom`).\n\n> Powered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures.",
+        "height": 400,
+        "width": 620
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000002",
+      "name": "Shorts Prompt Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "a1b00001-0000-4000-8000-000000000902",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aiboom-youtube-shorts",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_INBOUND_WEBHOOK_AUTH_CREDENTIAL_ID",
+          "name": "Inbound Webhook Shared Secret Header Auth"
+        }
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000003",
+      "name": "Prepare Shorts Prompts & Caps",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body || $json;\nconst topic = String(body.topic || body.prompt || '').trim();\nif (!topic) throw new Error('topic or prompt is required');\nconst maxVideoCredits = Math.min(150, Math.max(1, parseInt(body.maxVideoCredits ?? 60, 10) || 60));\nconst maxMusicCredits = Math.min(50, Math.max(1, parseInt(body.maxMusicCredits ?? 25, 10) || 25));\nconst videoPrompt = ('Vertical 9:16 YouTube Shorts hook scene: ' + topic + '. Dynamic framing, crisp studio lighting, natural motion.').slice(0, 4000);\nconst musicPrompt = ('Upbeat modern YouTube Shorts instrumental background soundtrack for: ' + topic).slice(0, 500);\nreturn { json: { topic, videoPrompt, musicPrompt, maxVideoCredits, maxMusicCredits } };"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000004",
+      "name": "Quote Vivix W1.2 Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modelId: \"vivix_w12\", seconds: 10, aspect: \"9:16\", resolution: \"720p\", refCount: 0 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000005",
+      "name": "Quote Suno V6 Music",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modelId: \"suno-v6\", refCount: 0 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000006",
+      "name": "Dual Budget Guard (0 Spent on Over-Cap)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-1-6",
+              "leftValue": "={{ Number($(\"Quote Vivix W1.2 Video\").item.json.credits) }}",
+              "rightValue": "={{ Number($(\"Prepare Shorts Prompts & Caps\").item.json.maxVideoCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "cond-1-6-music",
+              "leftValue": "={{ Number($(\"Quote Suno V6 Music\").item.json.credits) }}",
+              "rightValue": "={{ Number($(\"Prepare Shorts Prompts & Caps\").item.json.maxMusicCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000007",
+      "name": "Abort Over Budget (0 Credits Spent)",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        220
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Quoted credits (video=\" + $(\"Quote Vivix W1.2 Video\").item.json.credits + \", music=\" + $(\"Quote Suno V6 Music\").item.json.credits + \") exceed configured caps. 0 credits spent.\" }}"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000008",
+      "name": "Start Vivix W1.2 Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $(\"Quote Vivix W1.2 Video\").item.json.quoteToken, prompt: $(\"Prepare Shorts Prompts & Caps\").item.json.videoPrompt, maxCredits: $(\"Prepare Shorts Prompts & Caps\").item.json.maxVideoCredits }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000009",
+      "name": "Start Suno V6 Music",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $(\"Quote Suno V6 Music\").item.json.quoteToken, prompt: $(\"Prepare Shorts Prompts & Caps\").item.json.musicPrompt, maxCredits: $(\"Prepare Shorts Prompts & Caps\").item.json.maxMusicCredits }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000010",
+      "name": "Video Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($(\"Start Vivix W1.2 Video\").item.json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 36 } };"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000011",
+      "name": "Video Wait 15s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000012",
+      "name": "Video Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2140,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000013",
+      "name": "Video Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-1-13",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000014",
+      "name": "Video Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2600,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-1-14",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000015",
+      "name": "Video Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Video Wait 15s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 36);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (540s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000017",
+      "name": "Abort Video Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        120
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Vivix W1.2 job failed (refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \"). Music jobId=\" + $(\"Start Suno V6 Music\").item.json.jobId }}"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000020",
+      "name": "Music Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2900,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($(\"Start Suno V6 Music\").item.json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 30 } };"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000021",
+      "name": "Music Wait 10s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        -80
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000022",
+      "name": "Music Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3340,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000023",
+      "name": "Music Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3560,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-1-23",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000024",
+      "name": "Music Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3800,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-1-24",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000025",
+      "name": "Music Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3800,
+        60
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Music Wait 10s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 30);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (300s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000027",
+      "name": "Abort Music Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4060,
+        60
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Suno V6 job failed (refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \"). Video URL is preserved in prior node output.\" }}"
+      }
+    },
+    {
+      "id": "a1b00001-0000-4000-8000-000000000028",
+      "name": "Deliver Ready Shorts Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4060,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ blueprint: \"01-youtube-shorts-auto-factory\", topic: $(\"Prepare Shorts Prompts & Caps\").item.json.topic, videoJobId: $(\"Start Vivix W1.2 Video\").item.json.jobId, videoUrl: ($(\"Video Poll Status\").item.json.urls || [])[0] || $(\"Video Poll Status\").item.json.url || null, musicJobId: $(\"Start Suno V6 Music\").item.json.jobId, audioUrl: (($json.tracks || [])[0] || {}).audioUrl || ($json.urls || [])[0] || null, tracks: $json.tracks || [] }) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Shorts Prompt Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Shorts Prompts & Caps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Shorts Prompts & Caps": {
+      "main": [
+        [
+          {
+            "node": "Quote Vivix W1.2 Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Vivix W1.2 Video": {
+      "main": [
+        [
+          {
+            "node": "Quote Suno V6 Music",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Suno V6 Music": {
+      "main": [
+        [
+          {
+            "node": "Dual Budget Guard (0 Spent on Over-Cap)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dual Budget Guard (0 Spent on Over-Cap)": {
+      "main": [
+        [
+          {
+            "node": "Start Vivix W1.2 Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Over Budget (0 Credits Spent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Vivix W1.2 Video": {
+      "main": [
+        [
+          {
+            "node": "Start Suno V6 Music",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Suno V6 Music": {
+      "main": [
+        [
+          {
+            "node": "Video Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Video Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Wait 15s": {
+      "main": [
+        [
+          {
+            "node": "Video Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Video Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Video Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Video Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Video Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Music Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Video Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Music Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Music Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Music Wait 10s": {
+      "main": [
+        [
+          {
+            "node": "Music Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Music Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Music Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Music Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Music Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Music Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Music Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Music Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Music Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Deliver Ready Shorts Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Music Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b00001-0000-4000-8000-000000009999",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "aiboomBlueprintId": "01-youtube-shorts-auto-factory",
+    "aiboomApiVersion": "v1",
+    "companionNode": "n8n-nodes-aiboom@1.0.2"
+  },
+  "tags": [
+    {
+      "name": "aiboom"
+    },
+    {
+      "name": "youtube-shorts"
+    },
+    {
+      "name": "vivix"
+    },
+    {
+      "name": "suno"
+    }
+  ]
+}

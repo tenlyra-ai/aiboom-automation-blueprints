@@ -1,0 +1,999 @@
+{
+  "name": "06 · RSS News → Daily Explainer (Nano Banana 3 → Vivix W1.2)",
+  "nodes": [
+    {
+      "id": "a1b00006-0000-4000-8000-000000000001",
+      "name": "Setup & Safety Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -260
+      ],
+      "parameters": {
+        "content": "## 06 · RSS News → Daily Explainer\n\nRSS trigger (capped to **1 article per run** with `pairedItem` preserved so feed bursts never drain credits) → `nano_banana_3` 2K keyframe (`20 cr`, cap `25`, 300s poll) → verifies non-empty HTTPS keyframe URL → `vivix_w12` 10s 720p animated explainer (`50 cr`, cap `60`, 540s poll) → publish webhook.\n\n**Aiboom Credential Setup (Zero Hardcoded Keys):**\n1. Sign in at https://aiboom.ai (45 starter credits after verified sign-in via Google, Apple ID, Telegram, or phone; raw email OTP grants 0 credits) → Account → MCP / API → create a personal `mcp_` Bearer token (Read + Generate scope).\n2. In n8n create a **Header Auth** credential: Name = `Authorization`, Value = `Bearer <your_mcp_token>`.\n3. Prefer a visual drag-and-drop node? Install our official community node **`n8n-nodes-aiboom@1.0.2`** (`Settings → Community Nodes → n8n-nodes-aiboom`).\n\n> Powered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures.",
+        "height": 400,
+        "width": 620
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000002",
+      "name": "RSS News Feed Trigger",
+      "type": "n8n-nodes-base.rssFeedReadTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "feedUrl": "https://example.com/REPLACE_WITH_YOUR_RSS_FEED.xml"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000003",
+      "name": "Cap To 1 Article & Draft Prompts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const first = $input.all()[0];\nif (!first) return [];\nconst item = first.json || {};\nconst title = String(item.title || '').trim();\nif (!title) throw new Error('RSS item missing title');\nconst snippet = String(item.contentSnippet || item.summary || '').trim().slice(0, 600);\nconst imagePrompt = ('Editorial 2K 9:16 explainer keyframe artwork illustrating: ' + title + (snippet ? '. Context: ' + snippet : '') + '. Modern news visual style, no garbled text.').slice(0, 2500);\nconst videoPrompt = ('Smooth 10-second vertical 9:16 animated news explainer motion for: ' + title + '. Subtle camera push, clean broadcast lighting.').slice(0, 4000);\nreturn [{ json: { title, link: String(item.link || ''), imagePrompt, videoPrompt, maxImageCredits: 25, maxVideoCredits: 60 }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000004",
+      "name": "Quote 2K News Visual",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modelId: \"nano_banana_3\", aspect: \"9:16\", refCount: 0 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000005",
+      "name": "Visual Budget Guard",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-6-5",
+              "leftValue": "={{ Number($json.credits) }}",
+              "rightValue": "={{ Number($(\"Cap To 1 Article & Draft Prompts\").item.json.maxImageCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000006",
+      "name": "Abort Visual Over Budget",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        220
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Keyframe quote (\" + $json.credits + \" credits) exceeds cap. 0 credits spent.\" }}"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000007",
+      "name": "Start 2K News Visual",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $json.quoteToken, prompt: $(\"Cap To 1 Article & Draft Prompts\").item.json.imagePrompt, maxCredits: $(\"Cap To 1 Article & Draft Prompts\").item.json.maxImageCredits }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000008",
+      "name": "Visual Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 30 } };"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000009",
+      "name": "Visual Wait 10s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000010",
+      "name": "Visual Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000011",
+      "name": "Visual Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1860,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-6-11",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000012",
+      "name": "Visual Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2100,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-6-12",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000013",
+      "name": "Visual Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Visual Wait 10s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 30);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (300s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000015",
+      "name": "Abort Visual Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2340,
+        120
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"News keyframe failed (refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \").\" }}"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000016",
+      "name": "Verify Keyframe HTTPS URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function assertPublicHttpsUrl(raw, label) {\n  const s = String(raw || '').trim();\n  let u;\n  try { u = new URL(s); } catch { throw new Error('Invalid ' + label + ' URL'); }\n  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) {\n    throw new Error(label + ' must be a public https:// (port 443) URL');\n  }\n  const h = u.hostname.toLowerCase().replace(/\\.$/, '');\n  const isIpv4 = /^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/.exec(h);\n  let privateV4 = false;\n  if (isIpv4) {\n    const [a, b] = isIpv4.slice(1).map(Number);\n    privateV4 =\n      a === 0 || a === 10 || a === 127 || a >= 224 ||\n      (a === 100 && b >= 64 && b <= 127) ||\n      (a === 169 && b === 254) ||\n      (a === 172 && b >= 16 && b <= 31) ||\n      (a === 192 && b === 168);\n  }\n  if (\n    h === 'localhost' ||\n    h === 'metadata.google.internal' ||\n    h === 'metadata.goog' ||\n    h.endsWith('.local') ||\n    h.endsWith('.internal') ||\n    h.endsWith('.localhost') ||\n    h.includes(':') ||\n    privateV4\n  ) {\n    throw new Error('Blocked non-public ' + label + ' host: ' + h);\n  }\n  return u.href;\n}\nconst raw = ($json.urls || [])[0] || $json.url || '';\nconst keyframeUrl = assertPublicHttpsUrl(raw, 'keyframe image');\nreturn { json: { keyframeUrl } };"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000017",
+      "name": "Quote Explainer Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2580,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modelId: \"vivix_w12\", seconds: 10, aspect: \"9:16\", resolution: \"720p\", refCount: 1 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000018",
+      "name": "Explainer Video Budget Guard",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2820,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-6-18",
+              "leftValue": "={{ Number($json.credits) }}",
+              "rightValue": "={{ Number($(\"Cap To 1 Article & Draft Prompts\").item.json.maxVideoCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000019",
+      "name": "Abort Explainer Video Over Budget",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3060,
+        140
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Explainer video quote (\" + $json.credits + \" credits) exceeds cap. 0 video credits spent.\" }}"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000029",
+      "name": "Start Explainer Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3060,
+        -80
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $json.quoteToken, prompt: $(\"Cap To 1 Article & Draft Prompts\").item.json.videoPrompt, maxCredits: $(\"Cap To 1 Article & Draft Prompts\").item.json.maxVideoCredits, imageUrls: [$(\"Verify Keyframe HTTPS URL\").item.json.keyframeUrl] }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000020",
+      "name": "Explainer Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 36 } };"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000021",
+      "name": "Explainer Wait 15s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3580,
+        -80
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000022",
+      "name": "Explainer Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3800,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000023",
+      "name": "Explainer Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4020,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-6-23",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000024",
+      "name": "Explainer Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4260,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-6-24",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000025",
+      "name": "Explainer Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4260,
+        60
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Explainer Wait 15s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 36);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (540s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000027",
+      "name": "Abort Explainer Video Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4500,
+        100
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Explainer video failed (refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \").\" }}"
+      }
+    },
+    {
+      "id": "a1b00006-0000-4000-8000-000000000028",
+      "name": "Publish Daily Explainer Bundle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4500,
+        -140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ blueprint: \"06-rss-news-to-daily-explainer\", title: $(\"Cap To 1 Article & Draft Prompts\").item.json.title, link: $(\"Cap To 1 Article & Draft Prompts\").item.json.link, keyframeUrl: $(\"Verify Keyframe HTTPS URL\").item.json.keyframeUrl, videoJobId: $(\"Start Explainer Video\").item.json.jobId, videoUrl: ($json.urls || [])[0] || $json.url || null }) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "RSS News Feed Trigger": {
+      "main": [
+        [
+          {
+            "node": "Cap To 1 Article & Draft Prompts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cap To 1 Article & Draft Prompts": {
+      "main": [
+        [
+          {
+            "node": "Quote 2K News Visual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote 2K News Visual": {
+      "main": [
+        [
+          {
+            "node": "Visual Budget Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visual Budget Guard": {
+      "main": [
+        [
+          {
+            "node": "Start 2K News Visual",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Visual Over Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start 2K News Visual": {
+      "main": [
+        [
+          {
+            "node": "Visual Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visual Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Visual Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visual Wait 10s": {
+      "main": [
+        [
+          {
+            "node": "Visual Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visual Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Visual Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visual Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Visual Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Visual Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visual Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Visual Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visual Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Verify Keyframe HTTPS URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Visual Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Keyframe HTTPS URL": {
+      "main": [
+        [
+          {
+            "node": "Quote Explainer Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Explainer Video": {
+      "main": [
+        [
+          {
+            "node": "Explainer Video Budget Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explainer Video Budget Guard": {
+      "main": [
+        [
+          {
+            "node": "Start Explainer Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Explainer Video Over Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Explainer Video": {
+      "main": [
+        [
+          {
+            "node": "Explainer Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explainer Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Explainer Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explainer Wait 15s": {
+      "main": [
+        [
+          {
+            "node": "Explainer Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explainer Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Explainer Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explainer Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Explainer Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Explainer Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explainer Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Explainer Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explainer Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Publish Daily Explainer Bundle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Explainer Video Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b00006-0000-4000-8000-000000009999",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "aiboomBlueprintId": "06-rss-news-to-daily-explainer",
+    "aiboomApiVersion": "v1",
+    "companionNode": "n8n-nodes-aiboom@1.0.2"
+  },
+  "tags": [
+    {
+      "name": "aiboom"
+    },
+    {
+      "name": "rss"
+    },
+    {
+      "name": "news"
+    },
+    {
+      "name": "explainer"
+    }
+  ]
+}

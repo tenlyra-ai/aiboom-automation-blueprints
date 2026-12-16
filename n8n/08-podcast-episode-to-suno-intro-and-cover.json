@@ -1,0 +1,923 @@
+{
+  "name": "08 · Podcast Episode → Suno V6 Intro & 2K Cover",
+  "nodes": [
+    {
+      "id": "a1b00008-0000-4000-8000-000000000001",
+      "name": "Setup & Safety Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -260
+      ],
+      "parameters": {
+        "content": "## 08 · Podcast Episode → Suno V6 Intro & 2K Cover\n\nProtected podcast webhook → **upfront dual quotes** (`suno-v6` = 20 cr + `nano_banana_3` 1:1 = 20 cr) → BOTH budgets verified BEFORE starting either job → **both jobs started back-to-back** (no 10-min `quoteToken` expiry!) → 300s polls → publish webhook.\n\n**Aiboom Credential Setup (Zero Hardcoded Keys):**\n1. Sign in at https://aiboom.ai (45 starter credits after verified sign-in via Google, Apple ID, Telegram, or phone; raw email OTP grants 0 credits) → Account → MCP / API → create a personal `mcp_` Bearer token (Read + Generate scope).\n2. In n8n create a **Header Auth** credential: Name = `Authorization`, Value = `Bearer <your_mcp_token>`.\n3. Prefer a visual drag-and-drop node? Install our official community node **`n8n-nodes-aiboom@1.0.2`** (`Settings → Community Nodes → n8n-nodes-aiboom`).\n\n> Powered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures.",
+        "height": 400,
+        "width": 620
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000002",
+      "name": "Podcast Episode Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "a1b00008-0000-4000-8000-000000000902",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aiboom-podcast-assets",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_INBOUND_WEBHOOK_AUTH_CREDENTIAL_ID",
+          "name": "Inbound Webhook Shared Secret Header Auth"
+        }
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000003",
+      "name": "Compose Intro & Cover Prompts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body || $json;\nconst episodeTitle = String(body.episodeTitle || body.title || '').trim();\nif (!episodeTitle) throw new Error('episodeTitle is required');\nconst mood = String(body.mood || 'warm lo-fi studio').trim();\nconst maxMusicCredits = Math.min(50, Math.max(1, parseInt(body.maxMusicCredits ?? 25, 10) || 25));\nconst maxCoverCredits = Math.min(50, Math.max(1, parseInt(body.maxCoverCredits ?? 25, 10) || 25));\nconst musicPrompt = ('Podcast intro jingle (' + mood + ') for episode: ' + episodeTitle).slice(0, 500);\nconst coverPrompt = ('Square 1:1 2K podcast album cover art for episode: ' + episodeTitle + '. Bold minimalist editorial illustration, studio lighting, zero distorted text.').slice(0, 2500);\nreturn { json: { episodeId: String(body.episodeId || ''), episodeTitle, musicPrompt, coverPrompt, maxMusicCredits, maxCoverCredits } };"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000004",
+      "name": "Quote Suno V6 Intro",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modelId: \"suno-v6\", refCount: 0 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000005",
+      "name": "Quote 2K Podcast Cover",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modelId: \"nano_banana_3\", aspect: \"1:1\", refCount: 0 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000006",
+      "name": "Dual Budget Guard (0 Spent on Over-Cap)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-8-6",
+              "leftValue": "={{ Number($(\"Quote Suno V6 Intro\").item.json.credits) }}",
+              "rightValue": "={{ Number($(\"Compose Intro & Cover Prompts\").item.json.maxMusicCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "cond-8-6-cover",
+              "leftValue": "={{ Number($(\"Quote 2K Podcast Cover\").item.json.credits) }}",
+              "rightValue": "={{ Number($(\"Compose Intro & Cover Prompts\").item.json.maxCoverCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000007",
+      "name": "Abort Podcast Over Budget (0 Spent)",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        220
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Quoted credits (music=\" + $(\"Quote Suno V6 Intro\").item.json.credits + \", cover=\" + $(\"Quote 2K Podcast Cover\").item.json.credits + \") exceed caps. 0 credits spent.\" }}"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000008",
+      "name": "Start Suno V6 Intro",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $(\"Quote Suno V6 Intro\").item.json.quoteToken, prompt: $(\"Compose Intro & Cover Prompts\").item.json.musicPrompt, maxCredits: $(\"Compose Intro & Cover Prompts\").item.json.maxMusicCredits }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000009",
+      "name": "Start 2K Podcast Cover",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $(\"Quote 2K Podcast Cover\").item.json.quoteToken, prompt: $(\"Compose Intro & Cover Prompts\").item.json.coverPrompt, maxCredits: $(\"Compose Intro & Cover Prompts\").item.json.maxCoverCredits }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000010",
+      "name": "Intro Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($(\"Start Suno V6 Intro\").item.json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 30 } };"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000011",
+      "name": "Intro Wait 10s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000012",
+      "name": "Intro Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2140,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000013",
+      "name": "Intro Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-8-13",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000014",
+      "name": "Intro Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2600,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-8-14",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000015",
+      "name": "Intro Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Intro Wait 10s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 30);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (300s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000017",
+      "name": "Abort Intro Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        120
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Suno V6 intro failed (refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \"). Cover jobId=\" + $(\"Start 2K Podcast Cover\").item.json.jobId }}"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000020",
+      "name": "Cover Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2900,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($(\"Start 2K Podcast Cover\").item.json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 30 } };"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000021",
+      "name": "Cover Wait 10s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        -80
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 10,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000022",
+      "name": "Cover Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3340,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000023",
+      "name": "Cover Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3560,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-8-23",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000024",
+      "name": "Cover Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3800,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-8-24",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000025",
+      "name": "Cover Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3800,
+        60
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Cover Wait 10s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 30);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (300s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000027",
+      "name": "Abort Cover Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        4060,
+        60
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Podcast cover failed (refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \").\" }}"
+      }
+    },
+    {
+      "id": "a1b00008-0000-4000-8000-000000000028",
+      "name": "Deliver Podcast Assets Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4060,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ blueprint: \"08-podcast-episode-to-suno-intro-and-cover\", episodeId: $(\"Compose Intro & Cover Prompts\").item.json.episodeId, episodeTitle: $(\"Compose Intro & Cover Prompts\").item.json.episodeTitle, musicJobId: $(\"Start Suno V6 Intro\").item.json.jobId, audioUrl: (($(\"Intro Poll Status\").item.json.tracks || [])[0] || {}).audioUrl || ($(\"Intro Poll Status\").item.json.urls || [])[0] || null, coverJobId: $(\"Start 2K Podcast Cover\").item.json.jobId, coverUrl: ($json.urls || [])[0] || $json.url || null }) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Podcast Episode Webhook": {
+      "main": [
+        [
+          {
+            "node": "Compose Intro & Cover Prompts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Intro & Cover Prompts": {
+      "main": [
+        [
+          {
+            "node": "Quote Suno V6 Intro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Suno V6 Intro": {
+      "main": [
+        [
+          {
+            "node": "Quote 2K Podcast Cover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote 2K Podcast Cover": {
+      "main": [
+        [
+          {
+            "node": "Dual Budget Guard (0 Spent on Over-Cap)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dual Budget Guard (0 Spent on Over-Cap)": {
+      "main": [
+        [
+          {
+            "node": "Start Suno V6 Intro",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Podcast Over Budget (0 Spent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Suno V6 Intro": {
+      "main": [
+        [
+          {
+            "node": "Start 2K Podcast Cover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start 2K Podcast Cover": {
+      "main": [
+        [
+          {
+            "node": "Intro Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intro Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Intro Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intro Wait 10s": {
+      "main": [
+        [
+          {
+            "node": "Intro Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intro Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Intro Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intro Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Intro Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intro Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intro Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Intro Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intro Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Cover Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Intro Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cover Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Cover Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cover Wait 10s": {
+      "main": [
+        [
+          {
+            "node": "Cover Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cover Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Cover Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cover Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Cover Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cover Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cover Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Cover Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cover Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Deliver Podcast Assets Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Cover Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b00008-0000-4000-8000-000000009999",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "aiboomBlueprintId": "08-podcast-episode-to-suno-intro-and-cover",
+    "aiboomApiVersion": "v1",
+    "companionNode": "n8n-nodes-aiboom@1.0.2"
+  },
+  "tags": [
+    {
+      "name": "aiboom"
+    },
+    {
+      "name": "podcast"
+    },
+    {
+      "name": "suno"
+    },
+    {
+      "name": "cover-art"
+    }
+  ]
+}

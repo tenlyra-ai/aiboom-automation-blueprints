@@ -1,0 +1,956 @@
+{
+  "name": "10 · Production Webhook Media Pipeline with Exponential Poll & Refund Check",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {},
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "util:SetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "maxCredits",
+        "scope": "roundtrip",
+        "value": "{{min(max(parseNumber(ifempty(1.maxCredits; 60)); 1); 500)}}"
+      },
+      "filter": {
+        "name": "Verify Inbound Webhook Secret (Fail-Closed)",
+        "conditions": [
+          [
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "REPLACE_WITH_INBOUND_WEBHOOK_SECRET",
+              "o": "text:equal"
+            },
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "^REPLACE_WITH_",
+              "o": "text:notpattern"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 260,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"modelId\":\"{{replace(replace(replace(substring(ifempty(1.modelId; \"vivix_w12\"); 0; 40); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"refCount\":0{{if(1.seconds; \",\\\"seconds\\\":\" + parseNumber(1.seconds); \"\")}}{{if(1.aspect; \",\\\"aspect\\\":\\\"\" + replace(replace(replace(substring(1.aspect; 0; 10); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \") + \"\\\"\"; \"\")}}{{if(1.resolution; \",\\\"resolution\\\":\\\"\" + replace(replace(replace(substring(1.resolution; 0; 10); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \") + \"\\\"\"; \"\")}}}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 520,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 20,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "x": 760,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 21,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"event\":\"budget_cap_exceeded\",\"creditsSpent\":0,\"quotedCredits\":{{parseNumber(3.data.credits)}},\"maxCredits\":{{parseNumber(2.maxCredits)}}}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1020,
+                  "y": -280
+                }
+              },
+              "filter": {
+                "name": "Over Budget Cap (0 Credits Spent)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{3.data.credits}}",
+                      "b": "{{parseNumber(2.maxCredits)}}",
+                      "o": "number:greater"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 4,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": false,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://aiboom.ai/api/v1/generations",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Authorization",
+                    "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+                  },
+                  {
+                    "name": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "qs": [],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"quoteToken\":\"{{3.data.quoteToken}}\",\"prompt\":\"{{replace(replace(replace(substring(1.prompt; 0; 2400); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"maxCredits\":{{parseNumber(2.maxCredits)}}}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 30,
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1020,
+                  "y": 0
+                }
+              },
+              "filter": {
+                "name": "Enforce maxCredits Cap",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{parseNumber(2.maxCredits)}}",
+                      "b": "0",
+                      "o": "number:greater"
+                    },
+                    {
+                      "a": "{{3.data.credits}}",
+                      "b": "{{parseNumber(2.maxCredits)}}",
+                      "o": "number:lessorequal"
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "module": "builtin:BasicRouter",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "x": 1260,
+                  "y": 0
+                }
+              },
+              "routes": [
+                {
+                  "flow": [
+                    {
+                      "id": 6,
+                      "module": "http:ActionSendData",
+                      "version": 3,
+                      "parameters": {
+                        "handleErrors": true
+                      },
+                      "mapper": {
+                        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                        "method": "post",
+                        "headers": [
+                          {
+                            "name": "Content-Type",
+                            "value": "application/json"
+                          }
+                        ],
+                        "bodyType": "raw",
+                        "contentType": "application/json",
+                        "data": "{\"event\":\"price_changed\",\"code\":\"{{4.data.error.code}}\",\"statusCode\":409,\"creditsSpent\":0,\"message\":\"Price or quote changed before start; 0 credits spent. Re-quote safely.\"}",
+                        "parseResponse": true,
+                        "followRedirect": false,
+                        "followAllRedirects": false,
+                        "timeout": 15,
+                        "rejectUnauthorized": true
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 1540,
+                          "y": 240
+                        }
+                      },
+                      "filter": {
+                        "name": "HTTP 409 price_changed / quote_stale (0 Credits Spent)",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{4.statusCode}}",
+                              "b": "409",
+                              "o": "number:equal"
+                            },
+                            {
+                              "a": "{{4.data.error.code}}",
+                              "b": "price_changed",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{4.statusCode}}",
+                              "b": "409",
+                              "o": "number:equal"
+                            },
+                            {
+                              "a": "{{4.data.error.code}}",
+                              "b": "quote_stale",
+                              "o": "text:equal"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": [
+                    {
+                      "id": 22,
+                      "module": "http:ActionSendData",
+                      "version": 3,
+                      "parameters": {
+                        "handleErrors": true
+                      },
+                      "mapper": {
+                        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                        "method": "post",
+                        "headers": [
+                          {
+                            "name": "Content-Type",
+                            "value": "application/json"
+                          }
+                        ],
+                        "bodyType": "raw",
+                        "contentType": "application/json",
+                        "data": "{\"event\":\"generation_start_failed\",\"statusCode\":{{parseNumber(ifempty(4.statusCode; 500))}},\"code\":\"{{replace(replace(replace(substring(ifempty(4.data.error.code; \"start_failed\"); 0; 64); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"message\":\"{{replace(replace(replace(substring(ifempty(4.data.error.message; \"Generation start failed\"); 0; 200); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\"}",
+                        "parseResponse": true,
+                        "followRedirect": false,
+                        "followAllRedirects": false,
+                        "timeout": 15,
+                        "rejectUnauthorized": true
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 1540,
+                          "y": 420
+                        }
+                      },
+                      "filter": {
+                        "name": "Catch-All Start Failure Alert (Non-2xx & Not 409 Price Changed)",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{4.statusCode}}",
+                              "b": "400",
+                              "o": "number:greaterorequal"
+                            },
+                            {
+                              "a": "{{4.statusCode}}",
+                              "b": "409",
+                              "o": "number:less"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{4.statusCode}}",
+                              "b": "410",
+                              "o": "number:greaterorequal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{4.statusCode}}",
+                              "b": "409",
+                              "o": "number:equal"
+                            },
+                            {
+                              "a": "{{4.data.error.code}}",
+                              "b": "price_changed",
+                              "o": "text:notequal"
+                            },
+                            {
+                              "a": "{{4.data.error.code}}",
+                              "b": "quote_stale",
+                              "o": "text:notequal"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": [
+                    {
+                      "id": 7,
+                      "module": "builtin:BasicRepeater",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "start": "1",
+                        "repeats": "40",
+                        "step": "1"
+                      },
+                      "filter": {
+                        "name": "Generation Started (2xx)",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{4.statusCode}}",
+                              "b": "200",
+                              "o": "number:greaterorequal"
+                            },
+                            {
+                              "a": "{{4.statusCode}}",
+                              "b": "300",
+                              "o": "number:less"
+                            }
+                          ]
+                        ]
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 1540,
+                          "y": 0
+                        }
+                      }
+                    },
+                    {
+                      "id": 14,
+                      "module": "util:GetVariable2",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "name": "pipelineTerminal"
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 1740,
+                          "y": 0
+                        }
+                      }
+                    },
+                    {
+                      "id": 8,
+                      "module": "util:FunctionSleep",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "duration": "{{min(30; 5 * pow(2; min(7.i - 1; 4)))}}"
+                      },
+                      "filter": {
+                        "name": "Stop Once Terminal",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{14.pipelineTerminal}}",
+                              "b": "true",
+                              "o": "text:notequal"
+                            }
+                          ]
+                        ]
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 1940,
+                          "y": 0
+                        }
+                      }
+                    },
+                    {
+                      "id": 9,
+                      "module": "http:ActionSendData",
+                      "version": 3,
+                      "parameters": {
+                        "handleErrors": true,
+                        "useNewZLibDeCompress": true
+                      },
+                      "mapper": {
+                        "url": "https://aiboom.ai/api/v1/generations/{{encodeURL(4.data.jobId)}}",
+                        "method": "get",
+                        "headers": [
+                          {
+                            "name": "Authorization",
+                            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+                          },
+                          {
+                            "name": "Accept",
+                            "value": "application/json"
+                          }
+                        ],
+                        "qs": [],
+                        "parseResponse": true,
+                        "followRedirect": false,
+                        "followAllRedirects": false,
+                        "timeout": 30,
+                        "shareCookies": false,
+                        "ca": "",
+                        "rejectUnauthorized": true
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2180,
+                          "y": 0
+                        }
+                      }
+                    },
+                    {
+                      "id": 10,
+                      "module": "builtin:BasicRouter",
+                      "version": 1,
+                      "metadata": {
+                        "designer": {
+                          "x": 2420,
+                          "y": 0
+                        }
+                      },
+                      "routes": [
+                        {
+                          "flow": [
+                            {
+                              "id": 15,
+                              "module": "util:SetVariable2",
+                              "version": 1,
+                              "parameters": {},
+                              "mapper": {
+                                "name": "pipelineTerminal",
+                                "scope": "roundtrip",
+                                "value": "true"
+                              },
+                              "filter": {
+                                "name": "Succeeded",
+                                "conditions": [
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "done",
+                                      "o": "text:equal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "completed",
+                                      "o": "text:equal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "succeeded",
+                                      "o": "text:equal"
+                                    }
+                                  ]
+                                ]
+                              },
+                              "metadata": {
+                                "designer": {
+                                  "x": 2660,
+                                  "y": -220
+                                }
+                              }
+                            },
+                            {
+                              "id": 11,
+                              "module": "http:ActionSendData",
+                              "version": 3,
+                              "parameters": {
+                                "handleErrors": true
+                              },
+                              "mapper": {
+                                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+                                "method": "post",
+                                "headers": [
+                                  {
+                                    "name": "Content-Type",
+                                    "value": "application/json"
+                                  }
+                                ],
+                                "bodyType": "raw",
+                                "contentType": "application/json",
+                                "data": "{\"event\":\"generation_completed\",\"blueprint\":\"10-webhook-media-pipeline-with-refund-check\",\"jobId\":\"{{4.data.jobId}}\",\"status\":\"{{9.data.status}}\",\"primaryUrl\":\"{{ifempty(first(9.data.urls); first(9.data.tracks).audioUrl)}}\"}",
+                                "parseResponse": true,
+                                "followRedirect": false,
+                                "followAllRedirects": false,
+                                "timeout": 15,
+                                "rejectUnauthorized": true
+                              },
+                              "metadata": {
+                                "designer": {
+                                  "x": 2900,
+                                  "y": -220
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "flow": [
+                            {
+                              "id": 16,
+                              "module": "util:SetVariable2",
+                              "version": 1,
+                              "parameters": {},
+                              "mapper": {
+                                "name": "pipelineTerminal",
+                                "scope": "roundtrip",
+                                "value": "true"
+                              },
+                              "filter": {
+                                "name": "Failed — 100% Auto-Refund Confirmed",
+                                "conditions": [
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "failed",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:equal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "error",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:equal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "canceled",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:equal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "cancelled",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:equal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "timeout",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:equal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "expired",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:equal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "refunded",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:equal"
+                                    }
+                                  ]
+                                ]
+                              },
+                              "metadata": {
+                                "designer": {
+                                  "x": 2660,
+                                  "y": 0
+                                }
+                              }
+                            },
+                            {
+                              "id": 12,
+                              "module": "http:ActionSendData",
+                              "version": 3,
+                              "parameters": {
+                                "handleErrors": true
+                              },
+                              "mapper": {
+                                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                                "method": "post",
+                                "headers": [
+                                  {
+                                    "name": "Content-Type",
+                                    "value": "application/json"
+                                  }
+                                ],
+                                "bodyType": "raw",
+                                "contentType": "application/json",
+                                "data": "{\"event\":\"generation_failed_auto_refunded\",\"severity\":\"info\",\"jobId\":\"{{4.data.jobId}}\",\"refunded\":true,\"refundPending\":false}",
+                                "parseResponse": true,
+                                "followRedirect": false,
+                                "followAllRedirects": false,
+                                "timeout": 15,
+                                "rejectUnauthorized": true
+                              },
+                              "metadata": {
+                                "designer": {
+                                  "x": 2900,
+                                  "y": 0
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "flow": [
+                            {
+                              "id": 17,
+                              "module": "util:SetVariable2",
+                              "version": 1,
+                              "parameters": {},
+                              "mapper": {
+                                "name": "pipelineTerminal",
+                                "scope": "roundtrip",
+                                "value": "true"
+                              },
+                              "filter": {
+                                "name": "Failed — Refund Pending or Escalate",
+                                "conditions": [
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "failed",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:notequal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "error",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:notequal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "canceled",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:notequal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "cancelled",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:notequal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "timeout",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:notequal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "expired",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:notequal"
+                                    }
+                                  ],
+                                  [
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "refunded",
+                                      "o": "text:equal"
+                                    },
+                                    {
+                                      "a": "{{9.data.refunded}}",
+                                      "b": "true",
+                                      "o": "boolean:notequal"
+                                    }
+                                  ]
+                                ]
+                              },
+                              "metadata": {
+                                "designer": {
+                                  "x": 2660,
+                                  "y": 200
+                                }
+                              }
+                            },
+                            {
+                              "id": 13,
+                              "module": "http:ActionSendData",
+                              "version": 3,
+                              "parameters": {
+                                "handleErrors": true
+                              },
+                              "mapper": {
+                                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                                "method": "post",
+                                "headers": [
+                                  {
+                                    "name": "Content-Type",
+                                    "value": "application/json"
+                                  }
+                                ],
+                                "bodyType": "raw",
+                                "contentType": "application/json",
+                                "data": "{\"event\":\"generation_failed_refund_alert\",\"severity\":\"{{if(9.data.refundPending; \"warning\"; \"critical\")}}\",\"jobId\":\"{{4.data.jobId}}\",\"refunded\":false,\"refundPending\":{{ifempty(9.data.refundPending; false)}}}",
+                                "parseResponse": true,
+                                "followRedirect": false,
+                                "followAllRedirects": false,
+                                "timeout": 15,
+                                "rejectUnauthorized": true
+                              },
+                              "metadata": {
+                                "designer": {
+                                  "x": 2900,
+                                  "y": 200
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "flow": [
+                            {
+                              "id": 18,
+                              "module": "util:SetVariable2",
+                              "version": 1,
+                              "parameters": {},
+                              "mapper": {
+                                "name": "pipelineTerminal",
+                                "scope": "roundtrip",
+                                "value": "true"
+                              },
+                              "filter": {
+                                "name": "Exponential Poll Timeout Alert (Excludes Terminal States)",
+                                "conditions": [
+                                  [
+                                    {
+                                      "a": "{{7.i}}",
+                                      "b": "40",
+                                      "o": "number:equal"
+                                    },
+                                    {
+                                      "a": "{{lower(9.data.status)}}",
+                                      "b": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+                                      "o": "text:notpattern"
+                                    }
+                                  ]
+                                ]
+                              },
+                              "metadata": {
+                                "designer": {
+                                  "x": 2660,
+                                  "y": 380
+                                }
+                              }
+                            },
+                            {
+                              "id": 19,
+                              "module": "http:ActionSendData",
+                              "version": 3,
+                              "parameters": {
+                                "handleErrors": true
+                              },
+                              "mapper": {
+                                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                                "method": "post",
+                                "headers": [
+                                  {
+                                    "name": "Content-Type",
+                                    "value": "application/json"
+                                  }
+                                ],
+                                "bodyType": "raw",
+                                "contentType": "application/json",
+                                "data": "{\"event\":\"generation_poll_timeout\",\"severity\":\"warning\",\"jobId\":\"{{4.data.jobId}}\",\"message\":\"Job did not finish within 40 exponential checks (~19m). Check status at https://aiboom.ai.\"}",
+                                "parseResponse": true,
+                                "followRedirect": false,
+                                "followAllRedirects": false,
+                                "timeout": 15,
+                                "rejectUnauthorized": true
+                              },
+                              "metadata": {
+                                "designer": {
+                                  "x": 2900,
+                                  "y": 380
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": [
+      {
+        "content": "Webhook (fail-closed shared-secret + clamped maxCredits 1..500) → model-aware quote → over-budget ops alert → start with 409 price_changed/quote_stale alert + catch-all 4xx/5xx start-failure alert → exponential backoff poll (5s→10s→20s→30s, 40 checks ~19m) → valid JSON scalar primaryUrl delivery OR auto-refund/timeout ops alert.\n\nBlueprint ID: 10-webhook-media-pipeline-with-refund-check | API: https://aiboom.ai/api/v1\nStore your personal mcp_ token from https://aiboom.ai in a Make Team Variable or Data Store (never export real keys in JSON) and replace {{REPLACE_WITH_AIBOOM_API_KEY}}.\n\nPowered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures."
+      }
+    ]
+  }
+}

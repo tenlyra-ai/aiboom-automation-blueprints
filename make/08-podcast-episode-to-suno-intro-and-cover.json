@@ -1,0 +1,724 @@
+{
+  "name": "08 · Podcast Episode → Suno V6 Intro & 2K Cover",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {},
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "util:SetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "maxMusicCredits",
+        "scope": "roundtrip",
+        "value": "{{min(max(parseNumber(ifempty(1.maxMusicCredits; 25)); 1); 50)}}"
+      },
+      "filter": {
+        "name": "Verify Inbound Webhook Secret (Fail-Closed)",
+        "conditions": [
+          [
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "REPLACE_WITH_INBOUND_WEBHOOK_SECRET",
+              "o": "text:equal"
+            },
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "^REPLACE_WITH_",
+              "o": "text:notpattern"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 240,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "util:SetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "maxCoverCredits",
+        "scope": "roundtrip",
+        "value": "{{min(max(parseNumber(ifempty(1.maxCoverCredits; 25)); 1); 50)}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 460,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"modelId\":\"suno-v6\",\"refCount\":0}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 680,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 5,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"modelId\":\"nano_banana_3\",\"aspect\":\"1:1\",\"refCount\":0}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 900,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"quoteToken\":\"{{4.data.quoteToken}}\",\"prompt\":\"Warm stereo podcast intro for episode: {{replace(replace(replace(substring(1.episodeTitle; 0; 420); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"maxCredits\":{{parseNumber(2.maxMusicCredits)}}}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 1120,
+          "y": 0
+        }
+      },
+      "filter": {
+        "name": "Dual Budget Cap Guard (0 Spent on Over-Cap)",
+        "conditions": [
+          [
+            {
+              "a": "{{4.data.credits}}",
+              "b": "{{parseNumber(2.maxMusicCredits)}}",
+              "o": "number:lessorequal"
+            },
+            {
+              "a": "{{5.data.credits}}",
+              "b": "{{parseNumber(3.maxCoverCredits)}}",
+              "o": "number:lessorequal"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"quoteToken\":\"{{5.data.quoteToken}}\",\"prompt\":\"Square 1:1 2K podcast album cover art for episode: {{replace(replace(replace(substring(1.episodeTitle; 0; 2000); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"maxCredits\":{{parseNumber(3.maxCoverCredits)}}}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 1340,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "builtin:BasicRepeater",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "start": "1",
+        "repeats": "25",
+        "step": "1"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1560,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 9,
+      "module": "util:GetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "podcastDone"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1760,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 10,
+      "module": "util:FunctionSleep",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "duration": "12"
+      },
+      "filter": {
+        "name": "Stop Polling Once Terminal",
+        "conditions": [
+          [
+            {
+              "a": "{{9.podcastDone}}",
+              "b": "true",
+              "o": "text:notequal"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 1960,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 11,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations/{{encodeURL(6.data.jobId)}}",
+        "method": "get",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 2180,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 12,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations/{{encodeURL(7.data.jobId)}}",
+        "method": "get",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 2400,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 13,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "x": 2620,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 14,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "podcastDone",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Both Intro & Cover Done",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "^(done|completed|succeeded)$",
+                      "o": "text:pattern"
+                    },
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "^(done|completed|succeeded)$",
+                      "o": "text:pattern"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2840,
+                  "y": -180
+                }
+              }
+            },
+            {
+              "id": 15,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"08-podcast-episode-to-suno-intro-and-cover\",\"episodeTitle\":\"{{replace(replace(replace(substring(1.episodeTitle; 0; 200); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"musicJobId\":\"{{6.data.jobId}}\",\"audioUrl\":\"{{ifempty(first(11.data.tracks).audioUrl; first(11.data.urls))}}\",\"coverJobId\":\"{{7.data.jobId}}\",\"coverUrl\":\"{{first(12.data.urls)}}\"}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 3060,
+                  "y": -180
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 16,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "podcastDone",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Either Job Failed (Auto-Refund Check)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "failed",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "error",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "canceled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "cancelled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "timeout",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "expired",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "refunded",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "failed",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "error",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "canceled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "cancelled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "timeout",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "expired",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "refunded",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2840,
+                  "y": 40
+                }
+              }
+            },
+            {
+              "id": 17,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"08-podcast-episode-to-suno-intro-and-cover\",\"event\":\"generation_failed\",\"musicJobId\":\"{{6.data.jobId}}\",\"musicRefunded\":{{ifempty(11.data.refunded; false)}},\"coverJobId\":\"{{7.data.jobId}}\",\"coverRefunded\":{{ifempty(12.data.refunded; false)}}}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 3060,
+                  "y": 40
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 18,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "podcastDone",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Poll Window Timeout Alert (Excludes Terminal States)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{8.i}}",
+                      "b": "25",
+                      "o": "number:equal"
+                    },
+                    {
+                      "a": "{{lower(11.data.status)}}",
+                      "b": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+                      "o": "text:notpattern"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{8.i}}",
+                      "b": "25",
+                      "o": "number:equal"
+                    },
+                    {
+                      "a": "{{lower(12.data.status)}}",
+                      "b": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+                      "o": "text:notpattern"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2840,
+                  "y": 240
+                }
+              }
+            },
+            {
+              "id": 19,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"08-podcast-episode-to-suno-intro-and-cover\",\"event\":\"poll_timeout\",\"musicJobId\":\"{{6.data.jobId}}\",\"coverJobId\":\"{{7.data.jobId}}\"}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 3060,
+                  "y": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": [
+      {
+        "content": "Webhook (fail-closed shared-secret filter) → upfront dual quotes (Suno V6 = 20 cr, cap 25; Nano Banana 3 1:1 = 20 cr, cap 25) → BOTH caps verified BEFORE starting either job → 300s bounded poll → delivery OR failure/timeout alert.\n\nBlueprint ID: 08-podcast-episode-to-suno-intro-and-cover | API: https://aiboom.ai/api/v1\nStore your personal mcp_ token from https://aiboom.ai in a Make Team Variable or Data Store (never export real keys in JSON) and replace {{REPLACE_WITH_AIBOOM_API_KEY}}.\n\nPowered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures."
+      }
+    ]
+  }
+}

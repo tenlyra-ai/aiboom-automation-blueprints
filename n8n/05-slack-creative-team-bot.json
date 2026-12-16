@@ -1,0 +1,576 @@
+{
+  "name": "05 · Slack Creative Team Bot (Nano Banana 3 + Vivix W1.2)",
+  "nodes": [
+    {
+      "id": "a1b00005-0000-4000-8000-000000000001",
+      "name": "Setup & Safety Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -260
+      ],
+      "parameters": {
+        "content": "## 05 · Slack Creative Team Bot\n\nSlack Slash Command (`/aiboom photo: ...` or `/aiboom video: ...`) → **real `X-Slack-Signature` HMAC-SHA256 verification** (`timingSafeEqual` + 5-min replay guard reading raw bytes from n8n binary data & `$env.SLACK_SIGNING_SECRET`) + **fail-closed `ALLOWED_SLACK_USER_IDS` allowlist** → routes `nano_banana_3` (20 cr) or `vivix_w12` 5s 720p (25 cr) under 30-credit cap.\n\n**Self-hosted n8n requirement:** set `NODE_FUNCTION_ALLOW_BUILTIN=crypto` and `SLACK_SIGNING_SECRET` in your n8n environment. On **n8n Cloud** (where `require(\"crypto\")` is restricted), front the webhook with a Slack HMAC verifier proxy and enable n8n Webhook Header Auth.\n\n**Aiboom Credential Setup (Zero Hardcoded Keys):**\n1. Sign in at https://aiboom.ai (45 starter credits after verified sign-in via Google, Apple ID, Telegram, or phone; raw email OTP grants 0 credits) → Account → MCP / API → create a personal `mcp_` Bearer token (Read + Generate scope).\n2. In n8n create a **Header Auth** credential: Name = `Authorization`, Value = `Bearer <your_mcp_token>`.\n3. Prefer a visual drag-and-drop node? Install our official community node **`n8n-nodes-aiboom@1.0.2`** (`Settings → Community Nodes → n8n-nodes-aiboom`).\n\n> Powered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures.",
+        "height": 400,
+        "width": 620
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000002",
+      "name": "Slack Slash Command Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "a1b00005-0000-4000-8000-000000000902",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aiboom-slack-creative",
+        "authentication": "none",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000003",
+      "name": "Verify Slack HMAC Signature & Allowlist",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Self-hosted n8n: set NODE_FUNCTION_ALLOW_BUILTIN=crypto and SLACK_SIGNING_SECRET.\nconst crypto = require('crypto');\nconst signingSecret = (typeof $env !== 'undefined' && $env.SLACK_SIGNING_SECRET) || (typeof process !== 'undefined' && process.env?.SLACK_SIGNING_SECRET) || 'REPLACE_WITH_SLACK_SIGNING_SECRET';\nif (!signingSecret || signingSecret.startsWith('REPLACE_WITH_')) {\n  throw new Error('Configure SLACK_SIGNING_SECRET environment variable before activating this workflow');\n}\nconst item = $input.first();\nconst json = item.json || {};\nconst headers = json.headers || {};\nconst ts = String(headers['x-slack-request-timestamp'] || headers['X-Slack-Request-Timestamp'] || '').trim();\nconst sig = String(headers['x-slack-signature'] || headers['X-Slack-Signature'] || '').trim();\nlet rawBody = '';\nif (item.binary?.data) {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  rawBody = buf.toString('utf8');\n} else if (typeof json.rawBody === 'string') {\n  rawBody = json.rawBody;\n} else if (Buffer.isBuffer(json.rawBody)) {\n  rawBody = json.rawBody.toString('utf8');\n}\nconst tsNum = Number(ts);\nif (!ts || !sig || !rawBody || !Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > 300) {\n  throw new Error('Rejected Slack request: missing/expired HMAC timestamp or rawBody');\n}\nconst expected = 'v0=' + crypto.createHmac('sha256', signingSecret).update('v0:' + ts + ':' + rawBody).digest('hex');\nconst a = Buffer.from(sig, 'utf8');\nconst b = Buffer.from(expected, 'utf8');\nif (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {\n  throw new Error('Rejected Slack request: invalid X-Slack-Signature');\n}\nconst params = new URLSearchParams(rawBody);\nconst body = json.body && typeof json.body === 'object' ? json.body : Object.fromEntries(params.entries());\nconst ALLOWED_SLACK_USER_IDS = new Set(['REPLACE_WITH_ALLOWED_SLACK_USER_ID']);\nconst userId = String(body.user_id || params.get('user_id') || '').trim();\nif (!userId || !ALLOWED_SLACK_USER_IDS.has(userId)) {\n  throw new Error('Unauthorized Slack user_id: add approved members to ALLOWED_SLACK_USER_IDS');\n}\nconst channelId = String(body.channel_id || params.get('channel_id') || '').trim();\nif (!channelId) throw new Error('Missing Slack channel_id');\nconst rawText = String(body.text || params.get('text') || '').trim();\nif (!rawText) throw new Error('Provide a prompt (prefix with video: for 5s Vivix video, default 2K photo)');\nconst isVideo = rawText.toLowerCase().startsWith('video:');\nconst prompt = rawText.replace(/^(video|photo):/i, '').trim().slice(0, 2500);\nif (!prompt) throw new Error('Prompt text must not be empty');\nconst modelId = isVideo ? 'vivix_w12' : 'nano_banana_3';\nconst maxCredits = 30;\nconst quoteBody = isVideo\n  ? { modelId: 'vivix_w12', seconds: 5, aspect: '9:16', resolution: '720p', refCount: 0 }\n  : { modelId: 'nano_banana_3', aspect: '1:1', refCount: 0 };\nreturn [{ json: { channelId, userId, modelId, prompt, maxCredits, quoteBody }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000004",
+      "name": "Quote Slack Creative Asset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.quoteBody) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000005",
+      "name": "Slack Budget Guard",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        740,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-5-5",
+              "leftValue": "={{ Number($json.credits) }}",
+              "rightValue": "={{ Number($(\"Verify Slack HMAC Signature & Allowlist\").item.json.maxCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000006",
+      "name": "Post Budget Cap Notice",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        220
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Verify Slack HMAC Signature & Allowlist\").item.json.channelId }}"
+        },
+        "text": "={{ \"Aiboom quote (\" + $json.credits + \" credits) exceeds team cap (\" + $(\"Verify Slack HMAC Signature & Allowlist\").item.json.maxCredits + \"). 0 credits spent.\" }}"
+      },
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "REPLACE_WITH_SLACK_OAUTH_CREDENTIAL_ID",
+          "name": "Slack OAuth2 Bot Credential"
+        }
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000007",
+      "name": "Start Slack Creative Generation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $json.quoteToken, prompt: $(\"Verify Slack HMAC Signature & Allowlist\").item.json.prompt, maxCredits: $(\"Verify Slack HMAC Signature & Allowlist\").item.json.maxCredits }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000009",
+      "name": "Slack Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 36 } };"
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000010",
+      "name": "Slack Wait 15s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1660,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000011",
+      "name": "Slack Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1880,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000012",
+      "name": "Slack Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-5-12",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000013",
+      "name": "Slack Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2340,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-5-13",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000014",
+      "name": "Slack Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Slack Wait 15s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 36);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (540s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000016",
+      "name": "Post Asset to Slack Channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2580,
+        -80
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Verify Slack HMAC Signature & Allowlist\").item.json.channelId }}"
+        },
+        "text": "={{ \"Aiboom \" + $(\"Verify Slack HMAC Signature & Allowlist\").item.json.modelId + \" ready (\" + $(\"Start Slack Creative Generation\").item.json.jobId + \"): \" + (($json.urls || [])[0] || $json.url || \"\") }}"
+      },
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "REPLACE_WITH_SLACK_OAUTH_CREDENTIAL_ID",
+          "name": "Slack OAuth2 Bot Credential"
+        }
+      }
+    },
+    {
+      "id": "a1b00005-0000-4000-8000-000000000017",
+      "name": "Post Failure Notice to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2580,
+        140
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $(\"Verify Slack HMAC Signature & Allowlist\").item.json.channelId }}"
+        },
+        "text": "={{ \"Aiboom render failed (job \" + $(\"Start Slack Creative Generation\").item.json.jobId + \"). Auto-refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \".\" }}"
+      },
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "REPLACE_WITH_SLACK_OAUTH_CREDENTIAL_ID",
+          "name": "Slack OAuth2 Bot Credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Slack Slash Command Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify Slack HMAC Signature & Allowlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Slack HMAC Signature & Allowlist": {
+      "main": [
+        [
+          {
+            "node": "Quote Slack Creative Asset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Slack Creative Asset": {
+      "main": [
+        [
+          {
+            "node": "Slack Budget Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Budget Guard": {
+      "main": [
+        [
+          {
+            "node": "Start Slack Creative Generation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Budget Cap Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Slack Creative Generation": {
+      "main": [
+        [
+          {
+            "node": "Slack Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Slack Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Wait 15s": {
+      "main": [
+        [
+          {
+            "node": "Slack Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Slack Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Slack Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Slack Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Post Asset to Slack Channel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Failure Notice to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b00005-0000-4000-8000-000000009999",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "aiboomBlueprintId": "05-slack-creative-team-bot",
+    "aiboomApiVersion": "v1",
+    "companionNode": "n8n-nodes-aiboom@1.0.2"
+  },
+  "tags": [
+    {
+      "name": "aiboom"
+    },
+    {
+      "name": "slack"
+    },
+    {
+      "name": "creative-bot"
+    },
+    {
+      "name": "hmac"
+    }
+  ]
+}

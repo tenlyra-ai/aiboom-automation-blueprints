@@ -1,0 +1,721 @@
+{
+  "name": "10 · Production Webhook Media Pipeline with Exponential Poll & Refund Check",
+  "nodes": [
+    {
+      "id": "a1b00010-0000-4000-8000-000000000001",
+      "name": "Setup & Safety Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -260
+      ],
+      "parameters": {
+        "content": "## 10 · Production Webhook Media Pipeline with Auto-Refund Check\n\nEnterprise REST API v1 pipeline: strict input validation (max 5 public HTTPS `imageUrls`, `maxCredits` 1–500) → upfront `POST /api/v1/quotes` → `maxCredits` guard → `POST /api/v1/generations` (no blind retries on paid start; detects HTTP `409 price_changed` / `quote_stale` with `0` credits spent) → **exponential backoff polling (`5s → 10s → 20s → 30s`, up to 40 checks / ~19 min)** → **Auto-Refund Verification Handler**.\n\n**Aiboom Credential Setup (Zero Hardcoded Keys):**\n1. Sign in at https://aiboom.ai (45 starter credits after verified sign-in via Google, Apple ID, Telegram, or phone; raw email OTP grants 0 credits) → Account → MCP / API → create a personal `mcp_` Bearer token (Read + Generate scope).\n2. In n8n create a **Header Auth** credential: Name = `Authorization`, Value = `Bearer <your_mcp_token>`.\n3. Prefer a visual drag-and-drop node? Install our official community node **`n8n-nodes-aiboom@1.0.2`** (`Settings → Community Nodes → n8n-nodes-aiboom`).\n\n> Powered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures.",
+        "height": 400,
+        "width": 620
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000002",
+      "name": "Production Pipeline Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "a1b00010-0000-4000-8000-000000000902",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aiboom-production-pipeline",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_INBOUND_WEBHOOK_AUTH_CREDENTIAL_ID",
+          "name": "Inbound Webhook Shared Secret Header Auth"
+        }
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000003",
+      "name": "Validate Pipeline Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function assertPublicHttpsUrl(raw, label) {\n  const s = String(raw || '').trim();\n  let u;\n  try { u = new URL(s); } catch { throw new Error('Invalid ' + label + ' URL'); }\n  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) {\n    throw new Error(label + ' must be a public https:// (port 443) URL');\n  }\n  const h = u.hostname.toLowerCase().replace(/\\.$/, '');\n  const isIpv4 = /^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/.exec(h);\n  let privateV4 = false;\n  if (isIpv4) {\n    const [a, b] = isIpv4.slice(1).map(Number);\n    privateV4 =\n      a === 0 || a === 10 || a === 127 || a >= 224 ||\n      (a === 100 && b >= 64 && b <= 127) ||\n      (a === 169 && b === 254) ||\n      (a === 172 && b >= 16 && b <= 31) ||\n      (a === 192 && b === 168);\n  }\n  if (\n    h === 'localhost' ||\n    h === 'metadata.google.internal' ||\n    h === 'metadata.goog' ||\n    h.endsWith('.local') ||\n    h.endsWith('.internal') ||\n    h.endsWith('.localhost') ||\n    h.includes(':') ||\n    privateV4\n  ) {\n    throw new Error('Blocked non-public ' + label + ' host: ' + h);\n  }\n  return u.href;\n}\nconst body = $json.body || $json;\nconst modelId = String(body.modelId || 'vivix_w12').trim().toLowerCase();\nconst prompt = String(body.prompt || '').trim();\nif (!prompt) throw new Error('prompt is required');\nconst maxCredits = parseInt(body.maxCredits ?? 0, 10);\nif (!Number.isInteger(maxCredits) || maxCredits <= 0 || maxCredits > 500) {\n  throw new Error('maxCredits must be an integer between 1 and 500');\n}\nconst rawImages = Array.isArray(body.imageUrls) ? body.imageUrls : [];\nif (rawImages.length > 5) throw new Error('At most 5 imageUrls are allowed');\nconst imageUrls = rawImages.map((u) => assertPublicHttpsUrl(u, 'imageUrl'));\nconst quoteBody = { modelId, refCount: imageUrls.length };\nif (body.seconds !== undefined && body.seconds !== null && String(body.seconds).trim() !== '') {\n  const sec = parseInt(body.seconds, 10);\n  if (Number.isInteger(sec) && sec > 0) quoteBody.seconds = sec;\n}\nif (body.aspect) quoteBody.aspect = String(body.aspect).trim();\nif (body.resolution) quoteBody.resolution = String(body.resolution).trim();\nreturn { json: { modelId, prompt: prompt.slice(0, 5000), maxCredits, imageUrls, quoteBody } };"
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000004",
+      "name": "Quote Generation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.quoteBody) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000005",
+      "name": "Enforce maxCredits Cap",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-10-5",
+              "leftValue": "={{ Number($json.credits) }}",
+              "rightValue": "={{ Number($(\"Validate Pipeline Request\").item.json.maxCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000006",
+      "name": "Notify Budget Cap Exceeded",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event: \"budget_cap_exceeded\", creditsSpent: 0, quotedCredits: $json.credits, maxCredits: $(\"Validate Pipeline Request\").item.json.maxCredits, modelId: $(\"Validate Pipeline Request\").item.json.modelId }) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000007",
+      "name": "Start Generation (409 Alert Guard)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $json.quoteToken, prompt: $(\"Validate Pipeline Request\").item.json.prompt, maxCredits: $(\"Validate Pipeline Request\").item.json.maxCredits, ...($(\"Validate Pipeline Request\").item.json.imageUrls.length ? { imageUrls: $(\"Validate Pipeline Request\").item.json.imageUrls } : {}) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000008",
+      "name": "Inspect Start Response & 409 Price Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const statusCode = Number($json.statusCode || 200);\nconst data = $json.body && typeof $json.body === 'object' ? $json.body : $json;\nconst errCode = data?.error?.code || data?.code || null;\nif (statusCode === 409 && (errCode === 'price_changed' || errCode === 'quote_stale')) {\n  return { json: { startOutcome: 'price_changed', statusCode: 409, code: errCode, creditsSpent: 0, message: 'Price or quote changed before start; 0 credits spent. Re-quote safely.' } };\n}\nif (statusCode < 200 || statusCode >= 300 || !data.jobId) {\n  throw new Error('Generation start failed (HTTP ' + statusCode + ', code=' + String(errCode) + ')');\n}\nreturn { json: { startOutcome: 'started', jobId: String(data.jobId), pollAttempt: 0, maxAttempts: 40, delaySec: 5 } };"
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000009",
+      "name": "Started OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-10-9",
+              "leftValue": "={{ $json.startOutcome }}",
+              "rightValue": "^started$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000010",
+      "name": "Notify 409 Price Changed (0 Spent)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event: \"price_changed\", code: $json.code, statusCode: 409, creditsSpent: 0, message: $json.message }) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000011",
+      "name": "Exponential Backoff Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ Number($json.delaySec || 5) }}",
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000012",
+      "name": "Poll Job Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000013",
+      "name": "Job Terminal?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-10-13",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000014",
+      "name": "Compute Next Exponential Delay",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        180
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Exponential Backoff Wait').item.json;\nconst attempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 40);\nif (attempt >= maxAttempts) {\n  throw new Error('Exponential poll timed out after ' + maxAttempts + ' checks (~19m) for jobId=' + prev.jobId + '. Check status at https://aiboom.ai');\n}\nconst delaySec = Math.min(30, 5 * Math.pow(2, Math.min(attempt, 4)));\nreturn { json: { jobId: prev.jobId, pollAttempt: attempt, maxAttempts, delaySec } };"
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000015",
+      "name": "Job Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2400,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-10-15",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000016",
+      "name": "Deliver Verified Media Callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2660,
+        -180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event: \"generation_completed\", blueprint: \"10-webhook-media-pipeline-with-refund-check\", jobId: $(\"Inspect Start Response & 409 Price Guard\").item.json.jobId, status: $json.status, urls: $json.urls || [], tracks: $json.tracks || [] }) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000017",
+      "name": "Auto-Refund Verification Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = $('Inspect Start Response & 409 Price Guard').item.json.jobId;\nconst refunded = Boolean($json.refunded);\nconst refundPending = Boolean($json.refundPending);\nconst severity = refunded ? 'info' : refundPending ? 'warning' : 'critical';\nconst refundSummary = refunded\n  ? '100% automatic credit refund confirmed.'\n  : refundPending\n    ? 'Automatic credit refund is pending settlement.'\n    : 'ESCALATE: Job failed without refund confirmation — contact support@aiboom.ai with jobId.';\nreturn { json: { event: 'generation_failed_refund_check', severity, jobId, status: $json.status, errorCode: $json.errorCode || 'job_failed', refunded, refundPending, refundSummary } };"
+      }
+    },
+    {
+      "id": "a1b00010-0000-4000-8000-000000000018",
+      "name": "Send Auto-Refund Alert Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2920,
+        40
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Production Pipeline Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Pipeline Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Pipeline Request": {
+      "main": [
+        [
+          {
+            "node": "Quote Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Generation": {
+      "main": [
+        [
+          {
+            "node": "Enforce maxCredits Cap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enforce maxCredits Cap": {
+      "main": [
+        [
+          {
+            "node": "Start Generation (409 Alert Guard)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Budget Cap Exceeded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Generation (409 Alert Guard)": {
+      "main": [
+        [
+          {
+            "node": "Inspect Start Response & 409 Price Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect Start Response & 409 Price Guard": {
+      "main": [
+        [
+          {
+            "node": "Started OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Started OK?": {
+      "main": [
+        [
+          {
+            "node": "Exponential Backoff Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify 409 Price Changed (0 Spent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exponential Backoff Wait": {
+      "main": [
+        [
+          {
+            "node": "Poll Job Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Job Status": {
+      "main": [
+        [
+          {
+            "node": "Job Terminal?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Terminal?": {
+      "main": [
+        [
+          {
+            "node": "Job Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compute Next Exponential Delay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Next Exponential Delay": {
+      "main": [
+        [
+          {
+            "node": "Exponential Backoff Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Deliver Verified Media Callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Auto-Refund Verification Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Refund Verification Handler": {
+      "main": [
+        [
+          {
+            "node": "Send Auto-Refund Alert Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b00010-0000-4000-8000-000000009999",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "aiboomBlueprintId": "10-webhook-media-pipeline-with-refund-check",
+    "aiboomApiVersion": "v1",
+    "companionNode": "n8n-nodes-aiboom@1.0.2"
+  },
+  "tags": [
+    {
+      "name": "aiboom"
+    },
+    {
+      "name": "production"
+    },
+    {
+      "name": "exponential-backoff"
+    },
+    {
+      "name": "auto-refund"
+    }
+  ]
+}

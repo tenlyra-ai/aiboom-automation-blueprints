@@ -1,0 +1,538 @@
+{
+  "name": "03 · Blog Post → 2K OpenGraph Cover (Nano Banana 3)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {},
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "util:SetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "maxCredits",
+        "scope": "roundtrip",
+        "value": "{{min(max(parseNumber(ifempty(1.maxCredits; 25)); 1); 60)}}"
+      },
+      "filter": {
+        "name": "Verify Inbound Webhook Secret (Fail-Closed)",
+        "conditions": [
+          [
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "REPLACE_WITH_INBOUND_WEBHOOK_SECRET",
+              "o": "text:equal"
+            },
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "^REPLACE_WITH_",
+              "o": "text:notpattern"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 260,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"modelId\":\"nano_banana_3\",\"aspect\":\"16:9\",\"refCount\":0}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 520,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"quoteToken\":\"{{3.data.quoteToken}}\",\"prompt\":\"Clean 2K 16:9 OpenGraph editorial cover for article: {{replace(replace(replace(substring(1.title; 0; 2000); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"maxCredits\":{{parseNumber(2.maxCredits)}}}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 780,
+          "y": 0
+        }
+      },
+      "filter": {
+        "name": "Enforce maxCredits Budget Cap",
+        "conditions": [
+          [
+            {
+              "a": "{{parseNumber(2.maxCredits)}}",
+              "b": "0",
+              "o": "number:greater"
+            },
+            {
+              "a": "{{3.data.credits}}",
+              "b": "{{parseNumber(2.maxCredits)}}",
+              "o": "number:lessorequal"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "builtin:BasicRepeater",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "start": "1",
+        "repeats": "25",
+        "step": "1"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1040,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 11,
+      "module": "util:GetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "jobTerminal"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1260,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "util:FunctionSleep",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "duration": "12"
+      },
+      "filter": {
+        "name": "Stop Polling Once Terminal",
+        "conditions": [
+          [
+            {
+              "a": "{{11.jobTerminal}}",
+              "b": "true",
+              "o": "text:notequal"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 1480,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations/{{encodeURL(4.data.jobId)}}",
+        "method": "get",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 1700,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "x": 1920,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 12,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Terminal Done",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "done",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "completed",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "succeeded",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": -180
+                }
+              }
+            },
+            {
+              "id": 9,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"03-blog-post-to-2k-og-cover\",\"slug\":\"{{replace(replace(replace(substring(1.slug; 0; 120); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"jobId\":\"{{4.data.jobId}}\",\"imageUrl\":\"{{first(7.data.urls)}}\"}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": -180
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 13,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Terminal Failed (Auto-Refund Check)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "failed",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "error",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "canceled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "cancelled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "timeout",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "expired",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "refunded",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": 40
+                }
+              }
+            },
+            {
+              "id": 10,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"03-blog-post-to-2k-og-cover\",\"event\":\"generation_failed\",\"jobId\":\"{{4.data.jobId}}\",\"refunded\":{{ifempty(7.data.refunded; false)}},\"refundPending\":{{ifempty(7.data.refundPending; false)}}}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": 40
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 14,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Poll Window Timeout Alert (Excludes All Terminal States)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{5.i}}",
+                      "b": "25",
+                      "o": "number:equal"
+                    },
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+                      "o": "text:notpattern"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": 240
+                }
+              }
+            },
+            {
+              "id": 15,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true
+              },
+              "mapper": {
+                "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_OPS_ALERT",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"blueprint\":\"03-blog-post-to-2k-og-cover\",\"event\":\"poll_timeout\",\"jobId\":\"{{4.data.jobId}}\"}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 15,
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": [
+      {
+        "content": "CMS webhook (fail-closed shared-secret filter) → Nano Banana 3 16:9 2K cover (20 cr, clamped cap 25) → 300s bounded poll → CMS callback OR failure/timeout alert.\n\nBlueprint ID: 03-blog-post-to-2k-og-cover | API: https://aiboom.ai/api/v1\nStore your personal mcp_ token from https://aiboom.ai in a Make Team Variable or Data Store (never export real keys in JSON) and replace {{REPLACE_WITH_AIBOOM_API_KEY}}.\n\nPowered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures."
+      }
+    ]
+  }
+}

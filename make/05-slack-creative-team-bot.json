@@ -1,0 +1,949 @@
+{
+  "name": "05 · Slack Creative Team Bot (Nano Banana 3 + Vivix W1.2)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {},
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "util:SetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "maxCredits",
+        "scope": "roundtrip",
+        "value": "30"
+      },
+      "filter": {
+        "name": "Verify Slack Webhook Secret & Allowed Slack User (Fail-Closed)",
+        "conditions": [
+          [
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "REPLACE_WITH_INBOUND_WEBHOOK_SECRET",
+              "o": "text:equal"
+            },
+            {
+              "a": "{{1.webhookSecret}}",
+              "b": "^REPLACE_WITH_",
+              "o": "text:notpattern"
+            },
+            {
+              "a": "{{1.user_id}}",
+              "b": "^(REPLACE_WITH_ALLOWED_SLACK_USER_ID)$",
+              "o": "text:pattern"
+            },
+            {
+              "a": "{{1.user_id}}",
+              "b": "^REPLACE_WITH_",
+              "o": "text:notpattern"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 260,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "x": 520,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 4,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://aiboom.ai/api/v1/quotes",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Authorization",
+                    "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+                  },
+                  {
+                    "name": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "qs": [],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"modelId\":\"vivix_w12\",\"seconds\":5,\"aspect\":\"9:16\",\"resolution\":\"720p\",\"refCount\":0}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 30,
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 780,
+                  "y": -220
+                }
+              },
+              "filter": {
+                "name": "Video Command (video:)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(1.text)}}",
+                      "b": "^video:",
+                      "o": "text:pattern"
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://aiboom.ai/api/v1/generations",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Authorization",
+                    "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+                  },
+                  {
+                    "name": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "qs": [],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"quoteToken\":\"{{4.data.quoteToken}}\",\"prompt\":\"{{replace(replace(replace(substring(replace(1.text; \"/^video:/i\"; emptystring); 0; 3800); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"maxCredits\":{{parseNumber(2.maxCredits)}}}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 30,
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1040,
+                  "y": -220
+                }
+              },
+              "filter": {
+                "name": "Video Budget Guard",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{4.data.credits}}",
+                      "b": "{{parseNumber(2.maxCredits)}}",
+                      "o": "number:lessorequal"
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "id": 6,
+              "module": "builtin:BasicRepeater",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "start": "1",
+                "repeats": "30",
+                "step": "1"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1300,
+                  "y": -220
+                }
+              }
+            },
+            {
+              "id": 7,
+              "module": "util:GetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "slackVideoTerminal"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1520,
+                  "y": -220
+                }
+              }
+            },
+            {
+              "id": 8,
+              "module": "util:FunctionSleep",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "duration": "15"
+              },
+              "filter": {
+                "name": "Stop Polling Once Terminal",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{7.slackVideoTerminal}}",
+                      "b": "true",
+                      "o": "text:notequal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1740,
+                  "y": -220
+                }
+              }
+            },
+            {
+              "id": 9,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://aiboom.ai/api/v1/generations/{{encodeURL(5.data.jobId)}}",
+                "method": "get",
+                "headers": [
+                  {
+                    "name": "Authorization",
+                    "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+                  },
+                  {
+                    "name": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "qs": [],
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 30,
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1960,
+                  "y": -220
+                }
+              }
+            },
+            {
+              "id": 10,
+              "module": "builtin:BasicRouter",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "x": 2180,
+                  "y": -220
+                }
+              },
+              "routes": [
+                {
+                  "flow": [
+                    {
+                      "id": 11,
+                      "module": "util:SetVariable2",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "name": "slackVideoTerminal",
+                        "scope": "roundtrip",
+                        "value": "true"
+                      },
+                      "filter": {
+                        "name": "Terminal Done",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "done",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "completed",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "succeeded",
+                              "o": "text:equal"
+                            }
+                          ]
+                        ]
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": -400
+                        }
+                      }
+                    },
+                    {
+                      "id": 12,
+                      "module": "slack:CreateMessage",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "channel": "{{1.channel_id}}",
+                        "text": "Aiboom video ready ({{5.data.jobId}}): {{first(9.data.urls)}}"
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": -380
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": [
+                    {
+                      "id": 13,
+                      "module": "util:SetVariable2",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "name": "slackVideoTerminal",
+                        "scope": "roundtrip",
+                        "value": "true"
+                      },
+                      "filter": {
+                        "name": "Terminal Failed (Auto-Refund Check)",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "failed",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "error",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "canceled",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "cancelled",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "timeout",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "expired",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "refunded",
+                              "o": "text:equal"
+                            }
+                          ]
+                        ]
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": -180
+                        }
+                      }
+                    },
+                    {
+                      "id": 14,
+                      "module": "slack:CreateMessage",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "channel": "{{1.channel_id}}",
+                        "text": "Aiboom video failed ({{5.data.jobId}}). Auto-refunded={{ifempty(9.data.refunded; false)}}."
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": -220
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": [
+                    {
+                      "id": 15,
+                      "module": "util:SetVariable2",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "name": "slackVideoTerminal",
+                        "scope": "roundtrip",
+                        "value": "true"
+                      },
+                      "filter": {
+                        "name": "Poll Window Timeout Alert (Excludes All Terminal States)",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{6.i}}",
+                              "b": "30",
+                              "o": "number:equal"
+                            },
+                            {
+                              "a": "{{lower(9.data.status)}}",
+                              "b": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+                              "o": "text:notpattern"
+                            }
+                          ]
+                        ]
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": 20
+                        }
+                      }
+                    },
+                    {
+                      "id": 16,
+                      "module": "slack:CreateMessage",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "channel": "{{1.channel_id}}",
+                        "text": "Aiboom video still processing ({{5.data.jobId}}). Check https://aiboom.ai."
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": -60
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 20,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://aiboom.ai/api/v1/quotes",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Authorization",
+                    "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+                  },
+                  {
+                    "name": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "qs": [],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"modelId\":\"nano_banana_3\",\"aspect\":\"1:1\",\"refCount\":0}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 30,
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 780,
+                  "y": 260
+                }
+              },
+              "filter": {
+                "name": "Photo Command (Default / photo:)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(1.text)}}",
+                      "b": "^video:",
+                      "o": "text:notpattern"
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "id": 21,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://aiboom.ai/api/v1/generations",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Authorization",
+                    "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+                  },
+                  {
+                    "name": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "qs": [],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"quoteToken\":\"{{20.data.quoteToken}}\",\"prompt\":\"{{replace(replace(replace(substring(replace(1.text; \"/^photo:/i\"; emptystring); 0; 2300); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"maxCredits\":{{parseNumber(2.maxCredits)}}}",
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 30,
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1040,
+                  "y": 260
+                }
+              },
+              "filter": {
+                "name": "Photo Budget Guard",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{20.data.credits}}",
+                      "b": "{{parseNumber(2.maxCredits)}}",
+                      "o": "number:lessorequal"
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "id": 22,
+              "module": "builtin:BasicRepeater",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "start": "1",
+                "repeats": "25",
+                "step": "1"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1300,
+                  "y": 260
+                }
+              }
+            },
+            {
+              "id": 23,
+              "module": "util:GetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "slackPhotoTerminal"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1520,
+                  "y": 260
+                }
+              }
+            },
+            {
+              "id": 24,
+              "module": "util:FunctionSleep",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "duration": "12"
+              },
+              "filter": {
+                "name": "Stop Polling Once Terminal",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{23.slackPhotoTerminal}}",
+                      "b": "true",
+                      "o": "text:notequal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1740,
+                  "y": 260
+                }
+              }
+            },
+            {
+              "id": 25,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              },
+              "mapper": {
+                "url": "https://aiboom.ai/api/v1/generations/{{encodeURL(21.data.jobId)}}",
+                "method": "get",
+                "headers": [
+                  {
+                    "name": "Authorization",
+                    "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+                  },
+                  {
+                    "name": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "qs": [],
+                "parseResponse": true,
+                "followRedirect": false,
+                "followAllRedirects": false,
+                "timeout": 30,
+                "shareCookies": false,
+                "ca": "",
+                "rejectUnauthorized": true
+              },
+              "metadata": {
+                "designer": {
+                  "x": 1960,
+                  "y": 260
+                }
+              }
+            },
+            {
+              "id": 26,
+              "module": "builtin:BasicRouter",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "x": 2180,
+                  "y": 260
+                }
+              },
+              "routes": [
+                {
+                  "flow": [
+                    {
+                      "id": 27,
+                      "module": "util:SetVariable2",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "name": "slackPhotoTerminal",
+                        "scope": "roundtrip",
+                        "value": "true"
+                      },
+                      "filter": {
+                        "name": "Terminal Done",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "done",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "completed",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "succeeded",
+                              "o": "text:equal"
+                            }
+                          ]
+                        ]
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": 80
+                        }
+                      }
+                    },
+                    {
+                      "id": 28,
+                      "module": "slack:CreateMessage",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "channel": "{{1.channel_id}}",
+                        "text": "Aiboom 2K photo ready ({{21.data.jobId}}): {{first(25.data.urls)}}"
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": 120
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": [
+                    {
+                      "id": 29,
+                      "module": "util:SetVariable2",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "name": "slackPhotoTerminal",
+                        "scope": "roundtrip",
+                        "value": "true"
+                      },
+                      "filter": {
+                        "name": "Terminal Failed (Auto-Refund Check)",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "failed",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "error",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "canceled",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "cancelled",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "timeout",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "expired",
+                              "o": "text:equal"
+                            }
+                          ],
+                          [
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "refunded",
+                              "o": "text:equal"
+                            }
+                          ]
+                        ]
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": 300
+                        }
+                      }
+                    },
+                    {
+                      "id": 30,
+                      "module": "slack:CreateMessage",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "channel": "{{1.channel_id}}",
+                        "text": "Aiboom photo failed ({{21.data.jobId}}). Auto-refunded={{ifempty(25.data.refunded; false)}}."
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": 280
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": [
+                    {
+                      "id": 31,
+                      "module": "util:SetVariable2",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "name": "slackPhotoTerminal",
+                        "scope": "roundtrip",
+                        "value": "true"
+                      },
+                      "filter": {
+                        "name": "Poll Window Timeout Alert (Excludes All Terminal States)",
+                        "conditions": [
+                          [
+                            {
+                              "a": "{{22.i}}",
+                              "b": "25",
+                              "o": "number:equal"
+                            },
+                            {
+                              "a": "{{lower(25.data.status)}}",
+                              "b": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+                              "o": "text:notpattern"
+                            }
+                          ]
+                        ]
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": 500
+                        }
+                      }
+                    },
+                    {
+                      "id": 32,
+                      "module": "slack:CreateMessage",
+                      "version": 1,
+                      "parameters": {},
+                      "mapper": {
+                        "channel": "{{1.channel_id}}",
+                        "text": "Aiboom photo still processing ({{21.data.jobId}}). Check https://aiboom.ai."
+                      },
+                      "metadata": {
+                        "designer": {
+                          "x": 2400,
+                          "y": 440
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": [
+      {
+        "content": "Configure your Slack Slash Command URL with `?webhookSecret=<YOUR_SECRET>` (or front Make with a Slack HMAC verifier proxy that forwards `webhookSecret`), plus set your fail-closed Slack `user_id` allowlist. Routes `video:` via `text:pattern` to Vivix W1.2 (25 cr) and default/`photo:` to Nano Banana 3 (20 cr) under a 30-credit cap.\n\nBlueprint ID: 05-slack-creative-team-bot | API: https://aiboom.ai/api/v1\nStore your personal mcp_ token from https://aiboom.ai in a Make Team Variable or Data Store (never export real keys in JSON) and replace {{REPLACE_WITH_AIBOOM_API_KEY}}.\n\nPowered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures."
+      }
+    ]
+  }
+}

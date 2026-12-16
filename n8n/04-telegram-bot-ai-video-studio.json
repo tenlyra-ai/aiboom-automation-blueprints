@@ -1,0 +1,566 @@
+{
+  "name": "04 · Telegram Bot AI Video Studio (Vivix W1.2)",
+  "nodes": [
+    {
+      "id": "a1b00004-0000-4000-8000-000000000001",
+      "name": "Setup & Safety Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -260
+      ],
+      "parameters": {
+        "content": "## 04 · Telegram Bot AI Video Studio\n\nReceives `/video <prompt>` via native Telegram Bot credential → **fail-closed `ALLOWED_USER_IDS` allowlist** → `vivix_w12` 5s 720p (`25 cr`, cap `30`) → 540s poll → sends MP4 back to chat.\n\n**Aiboom Credential Setup (Zero Hardcoded Keys):**\n1. Sign in at https://aiboom.ai (45 starter credits after verified sign-in via Google, Apple ID, Telegram, or phone; raw email OTP grants 0 credits) → Account → MCP / API → create a personal `mcp_` Bearer token (Read + Generate scope).\n2. In n8n create a **Header Auth** credential: Name = `Authorization`, Value = `Bearer <your_mcp_token>`.\n3. Prefer a visual drag-and-drop node? Install our official community node **`n8n-nodes-aiboom@1.0.2`** (`Settings → Community Nodes → n8n-nodes-aiboom`).\n\n> Powered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures.",
+        "height": 400,
+        "width": 620
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000002",
+      "name": "Telegram Message Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_BOT_CREDENTIAL_ID",
+          "name": "Telegram Bot API Credential"
+        }
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000003",
+      "name": "Verify User Allowlist & /video Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ALLOWED_USER_IDS = new Set(['REPLACE_WITH_ALLOWED_TELEGRAM_USER_ID']);\nconst out = [];\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  const msg = items[i].json?.message || {};\n  const chatId = msg.chat?.id;\n  const userId = String(msg.from?.id ?? '');\n  if (!userId || !ALLOWED_USER_IDS.has(userId)) continue;\n  const text = String(msg.text || '').trim();\n  if (!chatId || !text.startsWith('/video ')) continue;\n  const prompt = text.slice(7).trim().slice(0, 4000);\n  if (!prompt) continue;\n  out.push({ json: { chatId, userId, prompt, maxCredits: 30 }, pairedItem: { item: i } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000004",
+      "name": "Quote Telegram Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modelId: \"vivix_w12\", seconds: 5, aspect: \"9:16\", resolution: \"720p\", refCount: 0 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000005",
+      "name": "Telegram Quote Guard",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-4-5",
+              "leftValue": "={{ Number($json.credits) }}",
+              "rightValue": "={{ Number($(\"Verify User Allowlist & /video Command\").item.json.maxCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000006",
+      "name": "Reply Over Budget",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        220
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $(\"Verify User Allowlist & /video Command\").item.json.chatId }}",
+        "text": "={{ \"Quote (\" + $json.credits + \" credits) exceeds bot cap (\" + $(\"Verify User Allowlist & /video Command\").item.json.maxCredits + \"). 0 credits spent.\" }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_BOT_CREDENTIAL_ID",
+          "name": "Telegram Bot API Credential"
+        }
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000007",
+      "name": "Start Telegram Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $json.quoteToken, prompt: $(\"Verify User Allowlist & /video Command\").item.json.prompt, maxCredits: $(\"Verify User Allowlist & /video Command\").item.json.maxCredits }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000008",
+      "name": "Telegram Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 36 } };"
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000009",
+      "name": "Telegram Wait 15s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000010",
+      "name": "Telegram Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000011",
+      "name": "Telegram Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1860,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-4-11",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000012",
+      "name": "Telegram Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2100,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-4-12",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000013",
+      "name": "Telegram Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Telegram Wait 15s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 36);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (540s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000015",
+      "name": "Send Video in Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2340,
+        -80
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendVideo",
+        "chatId": "={{ $(\"Verify User Allowlist & /video Command\").item.json.chatId }}",
+        "file": "={{ ($json.urls || [])[0] || $json.url }}",
+        "additionalFields": {
+          "caption": "={{ \"Rendered with aiboom.ai (job \" + $(\"Start Telegram Video\").item.json.jobId + \")\" }}"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_BOT_CREDENTIAL_ID",
+          "name": "Telegram Bot API Credential"
+        }
+      }
+    },
+    {
+      "id": "a1b00004-0000-4000-8000-000000000016",
+      "name": "Reply Render Failed & Refunded",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2340,
+        140
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $(\"Verify User Allowlist & /video Command\").item.json.chatId }}",
+        "text": "={{ \"Render failed (job \" + $(\"Start Telegram Video\").item.json.jobId + \"). Auto-refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \".\" }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_BOT_CREDENTIAL_ID",
+          "name": "Telegram Bot API Credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Message Trigger": {
+      "main": [
+        [
+          {
+            "node": "Verify User Allowlist & /video Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify User Allowlist & /video Command": {
+      "main": [
+        [
+          {
+            "node": "Quote Telegram Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Telegram Video": {
+      "main": [
+        [
+          {
+            "node": "Telegram Quote Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Quote Guard": {
+      "main": [
+        [
+          {
+            "node": "Start Telegram Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Over Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Telegram Video": {
+      "main": [
+        [
+          {
+            "node": "Telegram Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Telegram Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Wait 15s": {
+      "main": [
+        [
+          {
+            "node": "Telegram Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Telegram Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Telegram Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Telegram Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Send Video in Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Render Failed & Refunded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b00004-0000-4000-8000-000000009999",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "aiboomBlueprintId": "04-telegram-bot-ai-video-studio",
+    "aiboomApiVersion": "v1",
+    "companionNode": "n8n-nodes-aiboom@1.0.2"
+  },
+  "tags": [
+    {
+      "name": "aiboom"
+    },
+    {
+      "name": "telegram"
+    },
+    {
+      "name": "bot"
+    },
+    {
+      "name": "video"
+    }
+  ]
+}

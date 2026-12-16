@@ -1,0 +1,560 @@
+{
+  "name": "07 · Real Estate Photo → 5s Cinematic Tour (Kling 4.5)",
+  "nodes": [
+    {
+      "id": "a1b00007-0000-4000-8000-000000000001",
+      "name": "Setup & Safety Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -260
+      ],
+      "parameters": {
+        "content": "## 07 · Real Estate Photo → 5s Cinematic Tour\n\nProtected listing webhook → public HTTPS photo URL guard → `kling45` 5s 1080p cinema push-in (`315 cr`, default cap `350`; pass `resolution: \"480p\"` for `80 cr` drafts) → 600s poll → CRM webhook.\n\n**Aiboom Credential Setup (Zero Hardcoded Keys):**\n1. Sign in at https://aiboom.ai (45 starter credits after verified sign-in via Google, Apple ID, Telegram, or phone; raw email OTP grants 0 credits) → Account → MCP / API → create a personal `mcp_` Bearer token (Read + Generate scope).\n2. In n8n create a **Header Auth** credential: Name = `Authorization`, Value = `Bearer <your_mcp_token>`.\n3. Prefer a visual drag-and-drop node? Install our official community node **`n8n-nodes-aiboom@1.0.2`** (`Settings → Community Nodes → n8n-nodes-aiboom`).\n\n> Powered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures.",
+        "height": 400,
+        "width": 620
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000002",
+      "name": "Listing Photo Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "a1b00007-0000-4000-8000-000000000902",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aiboom-real-estate-tour",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_INBOUND_WEBHOOK_AUTH_CREDENTIAL_ID",
+          "name": "Inbound Webhook Shared Secret Header Auth"
+        }
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000003",
+      "name": "Validate Listing Photo & Build Camera Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function assertPublicHttpsUrl(raw, label) {\n  const s = String(raw || '').trim();\n  let u;\n  try { u = new URL(s); } catch { throw new Error('Invalid ' + label + ' URL'); }\n  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) {\n    throw new Error(label + ' must be a public https:// (port 443) URL');\n  }\n  const h = u.hostname.toLowerCase().replace(/\\.$/, '');\n  const isIpv4 = /^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/.exec(h);\n  let privateV4 = false;\n  if (isIpv4) {\n    const [a, b] = isIpv4.slice(1).map(Number);\n    privateV4 =\n      a === 0 || a === 10 || a === 127 || a >= 224 ||\n      (a === 100 && b >= 64 && b <= 127) ||\n      (a === 169 && b === 254) ||\n      (a === 172 && b >= 16 && b <= 31) ||\n      (a === 192 && b === 168);\n  }\n  if (\n    h === 'localhost' ||\n    h === 'metadata.google.internal' ||\n    h === 'metadata.goog' ||\n    h.endsWith('.local') ||\n    h.endsWith('.internal') ||\n    h.endsWith('.localhost') ||\n    h.includes(':') ||\n    privateV4\n  ) {\n    throw new Error('Blocked non-public ' + label + ' host: ' + h);\n  }\n  return u.href;\n}\nconst body = $json.body || $json;\nconst photoUrl = assertPublicHttpsUrl(body.photoUrl || body.imageUrl, 'listing photo');\nconst roomType = String(body.roomType || 'living room').trim();\nconst propertyTitle = String(body.propertyTitle || 'Featured Listing').trim();\nconst resolution = String(body.resolution || '1080p').trim().toLowerCase() === '480p' ? '480p' : '1080p';\nconst defaultCap = resolution === '480p' ? 100 : 350;\nconst maxCredits = Math.min(500, Math.max(1, parseInt(body.maxCredits ?? defaultCap, 10) || defaultCap));\nconst prompt = ('Smooth 5-second architectural steady-cam push-in tour of ' + roomType + ' in ' + propertyTitle + '. Natural daylight, preserve interior geometry and furniture faithfully.').slice(0, 5000);\nreturn { json: { listingId: String(body.listingId || ''), propertyTitle, roomType, resolution, photoUrl, prompt, maxCredits } };"
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000004",
+      "name": "Quote Kling 4.5 Tour",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ modelId: \"kling45\", seconds: 5, aspect: \"16:9\", resolution: $json.resolution, refCount: 1 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000005",
+      "name": "Tour Budget Guard",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-7-5",
+              "leftValue": "={{ Number($json.credits) }}",
+              "rightValue": "={{ Number($(\"Validate Listing Photo & Build Camera Prompt\").item.json.maxCredits) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000006",
+      "name": "Abort Tour Over Budget",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        220
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Kling 4.5 tour quote (\" + $json.credits + \" credits) exceeds cap. 0 credits spent.\" }}"
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000007",
+      "name": "Start 5s Cinematic Camera Push",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "https://aiboom.ai/api/v1/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ quoteToken: $json.quoteToken, prompt: $(\"Validate Listing Photo & Build Camera Prompt\").item.json.prompt, maxCredits: $(\"Validate Listing Photo & Build Camera Prompt\").item.json.maxCredits, imageUrls: [$(\"Validate Listing Photo & Build Camera Prompt\").item.json.photoUrl] }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000008",
+      "name": "Tour Init Poll State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const jobId = String($json.jobId || '').trim();\nif (!jobId || jobId.length > 128) throw new Error('Missing valid jobId from POST /api/v1/generations');\nreturn { json: { jobId, pollAttempt: 0, maxAttempts: 40 } };"
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000009",
+      "name": "Tour Wait 15s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000010",
+      "name": "Tour Poll Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://aiboom.ai/api/v1/generations/\" + encodeURIComponent($json.jobId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_AIBOOM_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Aiboom API Bearer Auth (Header: Authorization = Bearer mcp_...)"
+        }
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000011",
+      "name": "Tour Terminal Status?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1860,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-7-11",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000012",
+      "name": "Tour Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2100,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-7-12",
+              "leftValue": "={{ String($json.status || \"\").toLowerCase() }}",
+              "rightValue": "^(done|completed|succeeded)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000013",
+      "name": "Tour Under Max Polls?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prev = $('Tour Wait 15s').item.json;\nconst nextAttempt = (Number(prev.pollAttempt ?? 0) || 0) + 1;\nconst maxAttempts = Number(prev.maxAttempts || 40);\nif (nextAttempt >= maxAttempts) {\n  throw new Error('Polling timed out for job ' + prev.jobId + ' after ' + maxAttempts + ' checks (600s). Check status at https://aiboom.ai');\n}\nreturn { json: { jobId: prev.jobId, pollAttempt: nextAttempt, maxAttempts } };"
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000015",
+      "name": "Deliver Tour MP4 to CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2340,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/webhooks/REPLACE_WITH_YOUR_CALLBACK",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ blueprint: \"07-real-estate-photo-to-cinematic-tour\", listingId: $(\"Validate Listing Photo & Build Camera Prompt\").item.json.listingId, propertyTitle: $(\"Validate Listing Photo & Build Camera Prompt\").item.json.propertyTitle, jobId: $(\"Start 5s Cinematic Camera Push\").item.json.jobId, videoUrl: ($json.urls || [])[0] || $json.url || null }) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "a1b00007-0000-4000-8000-000000000016",
+      "name": "Abort Tour Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2340,
+        140
+      ],
+      "parameters": {
+        "errorMessage": "={{ \"Real estate tour failed (refunded=\" + Boolean($json.refunded) + \", refundPending=\" + Boolean($json.refundPending) + \").\" }}"
+      }
+    }
+  ],
+  "connections": {
+    "Listing Photo Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Listing Photo & Build Camera Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Listing Photo & Build Camera Prompt": {
+      "main": [
+        [
+          {
+            "node": "Quote Kling 4.5 Tour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Kling 4.5 Tour": {
+      "main": [
+        [
+          {
+            "node": "Tour Budget Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tour Budget Guard": {
+      "main": [
+        [
+          {
+            "node": "Start 5s Cinematic Camera Push",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Tour Over Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start 5s Cinematic Camera Push": {
+      "main": [
+        [
+          {
+            "node": "Tour Init Poll State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tour Init Poll State": {
+      "main": [
+        [
+          {
+            "node": "Tour Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tour Wait 15s": {
+      "main": [
+        [
+          {
+            "node": "Tour Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tour Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Tour Terminal Status?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tour Terminal Status?": {
+      "main": [
+        [
+          {
+            "node": "Tour Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tour Under Max Polls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tour Under Max Polls?": {
+      "main": [
+        [
+          {
+            "node": "Tour Wait 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tour Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Deliver Tour MP4 to CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Abort Tour Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b00007-0000-4000-8000-000000009999",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "aiboomBlueprintId": "07-real-estate-photo-to-cinematic-tour",
+    "aiboomApiVersion": "v1",
+    "companionNode": "n8n-nodes-aiboom@1.0.2"
+  },
+  "tags": [
+    {
+      "name": "aiboom"
+    },
+    {
+      "name": "real-estate"
+    },
+    {
+      "name": "kling45"
+    },
+    {
+      "name": "video"
+    }
+  ]
+}

@@ -1,0 +1,496 @@
+{
+  "name": "04 · Telegram Bot AI Video Studio (Vivix W1.2)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "telegram:WatchUpdates",
+      "version": 1,
+      "parameters": {},
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "util:SetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "maxCredits",
+        "scope": "roundtrip",
+        "value": "30"
+      },
+      "filter": {
+        "name": "Require /video Command & Allowed Telegram User",
+        "conditions": [
+          [
+            {
+              "a": "{{1.message.text}}",
+              "b": "^/video\\s+\\S",
+              "o": "text:pattern"
+            },
+            {
+              "a": "{{1.message.from.id}}",
+              "b": "^(REPLACE_WITH_ALLOWED_TELEGRAM_USER_ID)$",
+              "o": "text:pattern"
+            },
+            {
+              "a": "{{1.message.from.id}}",
+              "b": "^REPLACE_WITH_",
+              "o": "text:notpattern"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 260,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/quotes",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"modelId\":\"vivix_w12\",\"seconds\":5,\"aspect\":\"9:16\",\"resolution\":\"720p\",\"refCount\":0}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 520,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"quoteToken\":\"{{3.data.quoteToken}}\",\"prompt\":\"{{replace(replace(replace(substring(replace(1.message.text; \"/^\\/video\\s+/i\"; emptystring); 0; 3800); \"\\\\\"; emptystring); \"\\\"\"; \"'\"); \"/[\\r\\n\\t]+/g\"; \" \")}}\",\"maxCredits\":{{parseNumber(2.maxCredits)}}}",
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 780,
+          "y": 0
+        }
+      },
+      "filter": {
+        "name": "Enforce maxCredits Budget Cap",
+        "conditions": [
+          [
+            {
+              "a": "{{parseNumber(2.maxCredits)}}",
+              "b": "0",
+              "o": "number:greater"
+            },
+            {
+              "a": "{{3.data.credits}}",
+              "b": "{{parseNumber(2.maxCredits)}}",
+              "o": "number:lessorequal"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "builtin:BasicRepeater",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "start": "1",
+        "repeats": "30",
+        "step": "1"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1040,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 11,
+      "module": "util:GetVariable2",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "name": "jobTerminal"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1260,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "util:FunctionSleep",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "duration": "15"
+      },
+      "filter": {
+        "name": "Stop Polling Once Terminal",
+        "conditions": [
+          [
+            {
+              "a": "{{11.jobTerminal}}",
+              "b": "true",
+              "o": "text:notequal"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 1480,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://aiboom.ai/api/v1/generations/{{encodeURL(4.data.jobId)}}",
+        "method": "get",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{REPLACE_WITH_AIBOOM_API_KEY}}"
+          },
+          {
+            "name": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "followRedirect": false,
+        "followAllRedirects": false,
+        "timeout": 30,
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true
+      },
+      "metadata": {
+        "designer": {
+          "x": 1700,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "x": 1920,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 12,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Terminal Done",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "done",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "completed",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "succeeded",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": -180
+                }
+              }
+            },
+            {
+              "id": 9,
+              "module": "telegram:SendVideo",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "chatId": "{{1.message.chat.id}}",
+                "file": "{{first(7.data.urls)}}",
+                "caption": "Rendered via aiboom.ai (job {{4.data.jobId}})"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": -180
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 13,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Terminal Failed (Auto-Refund Check)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "failed",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "error",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "canceled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "cancelled",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "timeout",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "expired",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "refunded",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": 40
+                }
+              }
+            },
+            {
+              "id": 10,
+              "module": "telegram:SendTextMessage",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "chatId": "{{1.message.chat.id}}",
+                "text": "Render failed (job {{4.data.jobId}}). Auto-refunded={{ifempty(7.data.refunded; false)}}."
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": 40
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 14,
+              "module": "util:SetVariable2",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "name": "jobTerminal",
+                "scope": "roundtrip",
+                "value": "true"
+              },
+              "filter": {
+                "name": "Poll Window Timeout Alert (Excludes All Terminal States)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{5.i}}",
+                      "b": "30",
+                      "o": "number:equal"
+                    },
+                    {
+                      "a": "{{lower(7.data.status)}}",
+                      "b": "^(done|completed|succeeded|failed|error|canceled|cancelled|timeout|expired|refunded)$",
+                      "o": "text:notpattern"
+                    }
+                  ]
+                ]
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2140,
+                  "y": 240
+                }
+              }
+            },
+            {
+              "id": 15,
+              "module": "telegram:SendTextMessage",
+              "version": 1,
+              "parameters": {},
+              "mapper": {
+                "chatId": "{{1.message.chat.id}}",
+                "text": "Render is still processing (job {{4.data.jobId}}). Check status at https://aiboom.ai."
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2160,
+                  "y": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": [
+      {
+        "content": "Telegram Bot trigger filtered strictly to `/video <prompt>` via `text:pattern` from your fail-closed Telegram user ID allowlist → Vivix W1.2 5s 720p (25 cr, cap 30) → 450s bounded polling → sends MP4 or refund/timeout reply.\n\nBlueprint ID: 04-telegram-bot-ai-video-studio | API: https://aiboom.ai/api/v1\nStore your personal mcp_ token from https://aiboom.ai in a Make Team Variable or Data Store (never export real keys in JSON) and replace {{REPLACE_WITH_AIBOOM_API_KEY}}.\n\nPowered by aiboom.ai — 59 AI models via REST API v1 & MCP (credits billed via upfront signed quotes; 45 starter credits after verified sign-in), $9/mo Wholesale Club studio pricing (60–80% cheaper than Higgsfield & Runway), eternal USD wallet, 100% auto-refund on technical/timeout failures."
+      }
+    ]
+  }
+}
